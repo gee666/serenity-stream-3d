@@ -54,8 +54,10 @@ export class JourneySpec {
     }
     return total;
   }
-  get par2() { return Math.round(50 + 15 * this.expectedSpawns * 1.05); }
-  get par3() { return Math.round(50 + 15 * this.expectedSpawns * 3.0); }
+  /** Spirit lights, close passes and the other 3D-only sources, per 400-unit band. */
+  get _extraBands() { return Math.max(0, this.length - 1600) / 400; }
+  get par2() { return Math.round(50 + 15 * this.expectedSpawns * 1.05 + 8 * this._extraBands); }
+  get par3() { return Math.round(50 + 15 * this.expectedSpawns * 3.0 + 20 * this._extraBands); }
 }
 
 const kDiffOffsets = [-0.12, 0.0, 0.08, -0.05, 0.14, -0.22];

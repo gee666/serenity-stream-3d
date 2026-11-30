@@ -73,6 +73,7 @@ export function createCameraRig({ camera, water, onChange }) {
     const aheadX = riverCenter(B.z - 26) - B.x;
     const bend = Math.atan2(aheadX, 26);
     let targetFov = FOV[rig.mode];
+    const rapid = sim?.extras?.rapid ?? 0; // swift water widens the view
 
     if (rig.mode === 'first' || rig.mode === 'bow') {
       const eye = rig.mode === 'first' ? HULL.eye : { x: 0, y: 0.5, z: HULL.bowZ + 0.12 };
@@ -89,7 +90,7 @@ export function createCameraRig({ camera, water, onChange }) {
         tmp.set(Math.sin(look.yaw) * 0.16, -0.03 * Math.abs(Math.sin(look.yaw)), 0).applyQuaternion(boat.quaternion);
         pos.add(tmp);
       }
-      targetFov += 7 * sp01 * sp01 + 4 * Math.max(0, boat.throttle);
+      targetFov += 7 * sp01 * sp01 + 4 * Math.max(0, boat.throttle) + 7 * rapid;
     } else if (rig.mode === 'chase') {
       const want = yaw * 0.55 + bend * 0.6;
       if (!chase.init) { chase.yaw = want; }
@@ -103,7 +104,7 @@ export function createCameraRig({ camera, water, onChange }) {
       pos.copy(chase.p);
       tgt.set(B.x + Math.sin(a) * 5.5, 0.75, B.z - Math.cos(a) * 5.5);
       lookAtFrom(pos, tgt);
-      targetFov += 6 * sp01 * sp01;
+      targetFov += 6 * sp01 * sp01 + 8 * rapid;
     } else if (rig.mode === 'cinematic') {
       orbitA += dt * 0.085;
       const a = orbitA + look.yaw;

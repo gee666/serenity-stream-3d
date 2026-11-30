@@ -79,8 +79,34 @@ Sim: `catch (isZen)`, `catchAt ({x, d, kind, base, combo})` with kind `butterfly
 `lotus`, `shieldGain`, `shieldUse`, `swing`, `stillness`, `scrape (on)`, `quote (text, omen)`,
 `toast (text)`, `crash`, `rockHit (rock, shielded)`, `passBest`, `weather (kind)`, `death`, `arrive`.
 
+Gameplay extras (see the next section): `wisp (wisp, got, total)`, `wispChain (total, lastWisp)`, `nearMiss (rock, gap)`,
+`multiCatch (hits, bonus)`, `leap (leaper)`, `leapLand (leaper)`, `koiCatch (leaper)`, `bell (slot, d)`, `rapids (on)`,
+`intention (index, intention)`, `intentionProgress (index, intention)`, `intentionsComplete (round)`, `intentionsDealt (list, round)`.
+`catchAt` also fires with kind `wisp` and `koi`.
+
 Sim events also fire during the title-screen demo run. Check `ctx.app.attract` before
 touching score, stats or loud audio.
+
+### Gameplay extras (`ctx.sim.extras`, `src/sim/extras.js`)
+
+Added for the 3D game. All positions are sim units (`x`, `d`); convert with `ctx.coords`.
+Arrays keep their identity for the whole session and are emptied on reset.
+
+| What | State | Rules |
+|---|---|---|
+| Spirit lights | `extras.wisps`: `Wisp {x, d, chain, index, total, ph, taken}`. `extras.chains`: Map chain id to `{total, got, lost}` | Chains of 4 to 8 lights, 44 units apart, weaving between the stones. The boat gathers one by passing within 30 units (+3 grace). A whole chain pays +12 and some serenity. A light the boat passes is lost and removed. Lights exist up to `sim.genAhead` (5200 units) ahead. |
+| Close pass | `rock.minGap`, `rock.grazed` | Passing a stone with less than 13 units between hull and stone pays +6. Event `nearMiss`. |
+| Double catch | | Two or more catches in one sweep: +8 per extra catch. Event `multiCatch`. |
+| Leaping koi | `extras.leapers`: `Leaper {x, d, x0, vx, t, dur, h, airborne, reach, caught}` | Every 20 to 36 s a golden koi jumps across the bow. `t` runs from -0.7 (warning: a swirl where it will surface) to `dur` (1.5 s). `h` is the 0..1 arc height, `x` moves with `vx`. Netting it in the air pays +30. Events `leap` (at the warning), `koiCatch`, `leapLand`. At most one at a time. |
+| Bridge bell | `extras.bellInReach(sim)` | A bell hangs under the middle of every bridge (`river.bridgeDistance(slot)`, river centre). Swinging the net within about 90 units of the bridge rings it: +15, once per bridge. Event `bell (slot, d)`. |
+| Swift water | `extras.rapids`: `Rapid {d0, d1, at(d)}`, `extras.rapid` 0..1 under the boat, `extras.rapidAt(d)`, `extras.inRapid` | 900-unit stretches where the current runs 1.42 times faster. Event `rapids (on)`. Leaving one pays +10. |
+| Intentions | `extras.intentions`: three `Intention {id, text, target, progress, done}`; `extras.round`; `extras.stats` | Endless mode only. `text` is an English key with `{n}` for the target. Each one fulfilled pays +25; all three fill the serenity lotus and deal a harder set. |
+
+`extras.stats` counts for the run: `wisps, chains, nearMisses, multi, koi, bells, rapids, butterflies, golden, lotuses, maxCombo, intentions`.
+
+New toasts (English keys, need translations): `the lights follow you · +12`, `a breath from the stone · +6`,
+`two in one sweep · +8` (and `{n} in one sweep · +{m}`), `the golden koi blesses you · +30`, `the bridge bell sings · +15`,
+`swift water`, `the river settles · +10`, `an intention fulfilled · +25`.
 
 ### App states
 

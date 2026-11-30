@@ -6,5 +6,6 @@ export * from './weather.js';
 export * from './journeys.js';
 export * from './quotes.js';
 export * from './polish.js';
+export * from './extras.js';
 export * from './game.js';
 export * from './autopilot.js';

@@ -27,6 +27,7 @@ export function autopilot(game, _dt = 0) {
   game.throttle = plan.nearDanger > 40 ? -1 : 0;
   if (plan.danger >= kBlocked && game.stillnessReady) game.tryStillness();
   if (game.anyInReach) game.requestSwing();
+  if (game.extras.bellInReach(game)) game.requestSwing();
 }
 
 /**
@@ -69,6 +70,7 @@ export function planLane(game) {
   for (const f of game.butterflies) if (!f.caught) treats.push({ x: f.x, d: f.d, rad: 70, v: f.zen ? 6 : 2.5 });
   for (const df of game.dragonflies) if (!df.caught) treats.push({ x: df.cx, d: df.cd, rad: 70, v: game.shield ? 1 : 8 });
   for (const l of game.lotuses) if (!l.taken) treats.push({ x: l.x, d: l.d, rad: 26, v: 12 });
+  for (const w of game.extras.wisps) if (!w.taken) treats.push({ x: w.x, d: w.d, rad: 30, v: 4 });
 
   // cell cost
   const danger = new Float64Array(kRows * nCols);

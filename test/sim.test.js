@@ -368,3 +368,194 @@ test('net swing catches a butterfly and reports onCatchAt', () => {
   assert.equal(g.combo, 2, 'combo survives a swing that hit');
   assert.equal(QUOTES_PURE.length, 16);
 });
+
+/* ---------------- gameplay extras (src/sim/extras.js) ---------------- */
+import { Wisp, Leaper, Rapid, kRapidSpeed, kNearMissGrace, kBellGrace, kKoiGrace, kWispGrace, kWispChainGrace } from '../src/sim/index.js';
+
+test('spirit lights keep clear of stones and stay in the channel', () => {
+  for (const seed of [21, 22, 23]) {
+    const g = new SerenityGame({ seed });
+    g.start({ weatherSeed: seed });
+    g._ensureWorld(60000);
+    assert.ok(g.extras.wisps.length > 300, `wisps ${g.extras.wisps.length}`);
+    for (const w of g.extras.wisps) {
+      assert.ok(Math.abs(w.x - centerX(w.d)) <= halfW(w.d) - 30, 'inside the banks');
+      for (const r of g.rocks) {
+        if (Math.abs(r.d - w.d) > 100) continue;
+        assert.ok(Math.hypot(r.x - w.x, r.d - w.d) >= r.r + 14 + 20, `wisp at ${w.d} too close to a stone`);
+      }
+    }
+    const chains = new Map();
+    for (const w of g.extras.wisps) chains.set(w.chain, (chains.get(w.chain) ?? 0) + 1);
+    for (const [id, n] of chains) {
+      assert.ok(n >= 4 && n <= 8);
+      assert.equal(g.extras.chains.get(id).total, n);
+    }
+  }
+  // journeys: seeded, the same on replay
+  const spec = journeySpec(5);
+  const a = new SerenityGame({ seed: 1 }), b = new SerenityGame({ seed: 2 });
+  a.startJourney(spec); a._ensureWorld(1e9);
+  const la = a.extras.wisps.map((w) => [w.x, w.d]);
+  b.startJourney(spec); b._ensureWorld(1e9);
+  assert.deepEqual(la, b.extras.wisps.map((w) => [w.x, w.d]));
+  assert.equal(b.extras.intentions.length, 0, 'journeys have no intentions');
+  setRiverParams({});
+});
+
+test('gathering a whole chain of spirit lights pays a bonus', () => {
+  const g = new SerenityGame({ seed: 31 });
+  g.start({ weatherSeed: 31 });
+  step(g, 0.2);
+  g.extras.wisps.length = 0;
+  g.extras.chains.clear();
+  g.nextButterfly = 1e9;
+  const got = [];
+  let chain = 0;
+  g.events.onWisp = (w, n, total) => got.push([n, total]);
+  g.events.onWispChain = () => chain++;
+  for (let i = 0; i < 4; i++) {
+    const d = g.boat.d + 80 + i * 44;
+    g.extras.wisps.push(new Wisp(centerX(d), d, 999, i, 4));
+  }
+  g.extras.chains.set(999, { total: 4, got: 0, lost: 0 });
+  const before = g.score;
+  step(g, 3, (q) => { q.lane = 0; });
+  assert.deepEqual(got, [[1, 4], [2, 4], [3, 4], [4, 4]]);
+  assert.equal(chain, 1);
+  assert.equal(g.extras.stats.wisps, 4);
+  assert.equal(g.extras.stats.chains, 1);
+  assert.equal(g.score, before + 4 * kWispGrace + kWispChainGrace);
+  assert.equal(g.extras.wisps.length, 0);
+  assert.ok(g.serenity > 0);
+});
+
+test('a close pass by a stone is rewarded once', () => {
+  const g = new SerenityGame({ seed: 32 });
+  g.start({ weatherSeed: 32 });
+  step(g, 0.2);
+  g.extras.wisps.length = 0;
+  g.nextButterfly = 1e9;
+  const d = g.boat.d + 200;
+  const rock = new Rock({ d, x: g.boat.x + 30 + 14 + 6, r: 30, seed: 1 });
+  g.rocks.push(rock);
+  let near = 0;
+  g.events.onNearMiss = (r, gap) => { near++; assert.equal(r, rock); assert.ok(gap > 0 && gap < 13); };
+  const before = g.score;
+  const x = g.boat.x;
+  step(g, 3, (q) => { q.boat.x = x; q.boat.vx = 0; q.lane = x - centerX(q.boat.d); });
+  assert.equal(g.sinking, false);
+  assert.equal(near, 1);
+  assert.equal(g.score, before + kNearMissGrace);
+  // a wide berth earns nothing
+  const far = new Rock({ d: g.boat.d + 200, x: g.boat.x + 120, r: 30, seed: 1 });
+  g.rocks.push(far);
+  const x2 = g.boat.x;
+  step(g, 3, (q) => { q.boat.x = x2; q.boat.vx = 0; q.lane = x2 - centerX(q.boat.d); });
+  assert.equal(near, 1);
+  assert.ok(far.grazed);
+});
+
+test('swinging the net under a bridge rings its bell once', () => {
+  const g = new SerenityGame({ seed: 33 });
+  g.start({ weatherSeed: 33 });
+  g.boat.d = bridgeDistance(0) - 300;
+  g.boat.x = centerX(g.boat.d);
+  g.nextButterfly = 1e9;
+  let bells = 0;
+  g.events.onBell = (slot, d) => { bells++; assert.equal(slot, 0); assert.equal(d, bridgeDistance(0)); };
+  step(g, 0.5, (q) => { q.lane = 0; q.rocks.length = 0; q.whirls.length = 0; });
+  assert.equal(g.extras.bellInReach(g), false);
+  g.requestSwing();
+  step(g, 0.4, (q) => { q.lane = 0; q.rocks.length = 0; q.whirls.length = 0; });
+  assert.equal(bells, 0, 'too early');
+  const before = g.score;
+  for (let i = 0; i < 600 && bells === 0; i++) {
+    g.lane = 0; g.rocks.length = 0; g.whirls.length = 0;
+    if (g.extras.bellInReach(g)) g.requestSwing();
+    g.update(DT);
+  }
+  assert.equal(bells, 1);
+  assert.ok(g.score >= before + kBellGrace);
+  assert.equal(g.extras.bellInReach(g), false);
+  step(g, 2, (q) => { q.rocks.length = 0; q.requestSwing(); });
+  assert.equal(bells, 1);
+});
+
+test('a leaping koi can be netted in the air', () => {
+  const g = new SerenityGame({ seed: 34 });
+  g.start({ weatherSeed: 34 });
+  step(g, 0.2);
+  g.nextButterfly = 1e9;
+  g.extras._leapWait = 0;
+  let leap = null, caught = 0;
+  g.events.onLeap = (l) => { leap = l; };
+  g.events.onKoiCatch = () => caught++;
+  g.update(DT);
+  assert.ok(leap instanceof Leaper);
+  assert.ok(leap.t < 0 && !leap.airborne);
+  const before = g.score;
+  for (let i = 0; i < 300 && !caught && g.extras.leapers.length; i++) {
+    if (g.anyInReach) g.requestSwing();
+    g.update(DT);
+  }
+  assert.equal(caught, 1);
+  assert.equal(g.extras.stats.koi, 1);
+  assert.ok(g.score >= before + kKoiGrace);
+  assert.equal(g.extras.leapers.length, 0);
+  // an ignored koi falls back
+  g.extras._leapWait = 0;
+  let landed = 0;
+  g.events.onLeapLand = () => landed++;
+  step(g, 3);
+  assert.equal(landed, 1);
+  assert.equal(caught, 1);
+});
+
+test('swift water speeds the current', () => {
+  const g = new SerenityGame({ seed: 35 });
+  g.start({ weatherSeed: 35 });
+  step(g, 4);
+  const calm = g.boat.speed;
+  const r = new Rapid(g.boat.d + 200, g.boat.d + 1100);
+  assert.equal(r.at(r.d0), 0);
+  assert.equal(r.at(r.d0 + 450), 1);
+  g.extras.rapids.push(r);
+  g.rocks.length = 0;
+  const on = [];
+  g.events.onRapids = (v) => on.push(v);
+  let peak = 0;
+  for (let i = 0; i < 600 && on.length < 2; i++) {
+    g.rocks.length = 0;
+    g.update(DT);
+    peak = Math.max(peak, g.boat.speed);
+    assert.ok(g.extras.rapid >= 0 && g.extras.rapid <= 1);
+  }
+  assert.deepEqual(on, [true, false]);
+  assert.ok(peak > calm * (kRapidSpeed - 0.1), `peak ${peak} calm ${calm}`);
+  assert.equal(g.extras.stats.rapids, 1);
+});
+
+test('endless runs deal three intentions and renew them', () => {
+  const g = new SerenityGame({ seed: 36 });
+  g.start({ weatherSeed: 36 });
+  const list = g.extras.intentions;
+  assert.equal(list.length, 3);
+  assert.equal(new Set(list.map((i) => i.id)).size, 3);
+  for (const it of list) assert.ok(it.target > 0 && it.progress === 0 && !it.done && it.text.includes('{n}'));
+  let fulfilled = 0, complete = 0, dealt = 0;
+  g.events.onIntention = () => fulfilled++;
+  g.events.onIntentionsComplete = (round) => { complete++; assert.equal(round, 1); };
+  g.events.onIntentionsDealt = (l, round) => { dealt++; assert.equal(l.length, 3); assert.equal(round, 1); };
+  const before = g.score;
+  for (const it of list.slice()) g.extras.stats[it.stat] += it.target;
+  g.rocks.length = 0;
+  g.update(DT);
+  assert.equal(fulfilled, 3);
+  assert.equal(complete, 1);
+  assert.equal(dealt, 1);
+  assert.ok(g.score >= before + 75);
+  assert.equal(g.serenity, 1);
+  assert.equal(g.extras.round, 1);
+  assert.ok(g.extras.intentions.every((i) => !i.done));
+});

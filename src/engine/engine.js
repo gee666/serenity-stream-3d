@@ -155,6 +155,20 @@ export async function createEngine({ canvas, uiRoot, params = {} }) {
   E.onCrash = () => events.emit('crash');
   E.onRockHit = (rock, shielded) => events.emit('rockHit', rock, shielded);
   E.onPassBest = () => events.emit('passBest');
+  // gameplay extras (src/sim/extras.js)
+  E.onWisp = (wisp, got, total) => events.emit('wisp', wisp, got, total);
+  E.onWispChain = (total, wisp) => events.emit('wispChain', total, wisp);
+  E.onNearMiss = (rock, gap) => events.emit('nearMiss', rock, gap);
+  E.onMultiCatch = (hits, bonus) => events.emit('multiCatch', hits, bonus);
+  E.onLeap = (leaper) => events.emit('leap', leaper);
+  E.onLeapLand = (leaper) => events.emit('leapLand', leaper);
+  E.onKoiCatch = (leaper) => events.emit('koiCatch', leaper);
+  E.onBell = (slot, d) => events.emit('bell', slot, d);
+  E.onRapids = (on) => events.emit('rapids', on);
+  E.onIntention = (index, intention) => events.emit('intention', index, intention);
+  E.onIntentionProgress = (index, intention) => events.emit('intentionProgress', index, intention);
+  E.onIntentionsComplete = (round) => events.emit('intentionsComplete', round);
+  E.onIntentionsDealt = (list, round) => events.emit('intentionsDealt', list, round);
   E.onWeather = (kind) => events.emit('weather', kind);
   E.onDeath = () => {
     events.emit('death');
@@ -217,8 +231,11 @@ export async function createEngine({ canvas, uiRoot, params = {} }) {
     }
   }
 
+  let sizeW = window.innerWidth, sizeH = window.innerHeight;
   function tick(now) {
     requestAnimationFrame(tick);
+    if (window.innerWidth !== sizeW || window.innerHeight !== sizeH) resize();
+    if (sizeW < 2 || sizeH < 2) { last = now; return; }
     const dtRaw = Math.min(0.25, (now - last) / 1000);
     last = now;
     frame.index++;
@@ -289,6 +306,8 @@ export async function createEngine({ canvas, uiRoot, params = {} }) {
 
   function resize() {
     const w = window.innerWidth, h = window.innerHeight;
+    sizeW = w; sizeH = h;
+    if (w < 2 || h < 2) return;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.pixelRatio));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;

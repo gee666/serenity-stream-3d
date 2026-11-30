@@ -15,6 +15,7 @@ import { GameMode, JourneyProgress } from './journeys.js';
 import { WeatherKind, WeatherState, EndlessWeatherSchedule, isEventfulWeather } from './weather.js';
 import { PolishEffects, removeWhere } from './polish.js';
 import { Rng } from './rng.js';
+import { Extras, kRapidSpeed } from './extras.js';
 import {
   QUOTES_PURE, QUOTES_LEFT, QUOTES_RIGHT, QUOTES_ROCKS, QUOTES_NARROW, QUOTES_WHIRL, DEATH_ROCK, DEATH_SPIRIT,
 } from './quotes.js';
@@ -99,6 +100,8 @@ export class Rock {
   constructor({ d, x, r, seed }) {
     this.d = d; this.x = x; this.r = r; this.seed = seed;
     this.hit = false;
+    // close-pass bookkeeping (extras.js)
+    this.minGap = Infinity; this.grazed = false;
   }
 }
 
@@ -216,6 +219,20 @@ export class GameEvents {
     // 3D additions
     this.onCatchAt = null; // (x, d, kind: 'butterfly'|'zen'|'dragonfly'|'lotus', base, combo)
     this.onRockHit = null; // (rock, shielded)
+    // gameplay extras (extras.js)
+    this.onWisp = null; // (wisp, got, total) a spirit light gathered
+    this.onWispChain = null; // (total, lastWisp) every light of a chain gathered
+    this.onNearMiss = null; // (rock, gap)
+    this.onMultiCatch = null; // (hits, bonus)
+    this.onLeap = null; // (leaper) a koi is about to jump
+    this.onLeapLand = null; // (leaper) it fell back uncaught
+    this.onKoiCatch = null; // (leaper)
+    this.onBell = null; // (slot, d) a bridge bell was rung
+    this.onRapids = null; // (on)
+    this.onIntention = null; // (index, intention) fulfilled
+    this.onIntentionProgress = null; // (index, intention)
+    this.onIntentionsComplete = null; // (round)
+    this.onIntentionsDealt = null; // (intentions, round)
   }
 }
 
@@ -313,6 +330,8 @@ export class SerenityGame {
     this.particles = [];
     this.ripples = [];
     this.polish = new PolishEffects();
+    /** Spirit lights, leaping koi, swift water, bells, intentions. */
+    this.extras = new Extras();
 
     this.genUpTo = 0;
     this.nextButterfly = 0;
@@ -386,7 +405,8 @@ export class SerenityGame {
   get elapsed() { return this._elapsed; }
   get anyInReach() {
     return this.butterflies.some((f) => !f.caught && f.reach) ||
-      this.dragonflies.some((f) => !f.caught && f.reach);
+      this.dragonflies.some((f) => !f.caught && f.reach) ||
+      this.extras.leapers.some((l) => l.reach);
   }
 
   get journeyProgress() {
@@ -501,6 +521,7 @@ export class SerenityGame {
     net.t = 0;
     net.cd = 0;
     net.hits = 0;
+    this.extras.reset(this, this.level?.riverSeed ?? this._visualRnd.nextInt(0x7fffffff));
   }
 
   _beginWeather(kind, intensity) {
@@ -692,6 +713,7 @@ export class SerenityGame {
           }));
         }
       }
+      this.extras.generateBand(this, d0, l);
     }
   }
 
@@ -958,7 +980,8 @@ export class SerenityGame {
     const diffBoost = this.mode === GameMode.journey ? this.level.difficulty * 45
       : Math.min(45.0, b.d / 600);
     const currentSpeed = (targetSpeed + diffBoost) * (1 + 0.15 * weather.rain) *
-      (1 + 0.08 * weather.waves * Math.sin(this.t * 2.4));
+      (1 + 0.08 * weather.waves * Math.sin(this.t * 2.4)) *
+      (1 + (kRapidSpeed - 1) * this.extras.rapidAt(b.d));
     b.speed += (currentSpeed - b.speed) * Math.min(1.0, wdt * 1.6);
     b.heading += (st * 0.34 - b.heading) * Math.min(1.0, wdt * 6);
     b.rock = Math.sin(this.t * 2.1) * (0.04 + 0.06 * weather.waves) + b.heading * 0.4;
@@ -1071,6 +1094,7 @@ export class SerenityGame {
       if (net.t >= 1) {
         net.active = false;
         if (net.hits === 0) this._combo = 1;
+        else this.extras.onSwingEnd(this, net.hits);
       }
     }
     if (this._swingQueue > 0) {
@@ -1111,6 +1135,7 @@ export class SerenityGame {
           this._burst(fx, fd, f.col, f.zen ? 26 : 16, f.zen ? 120 : 80);
           this._ripple(fx, fd);
           events.onCatchAt?.(fx, fd, f.zen ? 'zen' : 'butterfly', base, this._combo);
+          this.extras.onCatch(this, f.zen);
           if (f.zen) {
             this._serenity = Math.min(1.0, this._serenity + 0.34);
             events.onZenCatch?.();
@@ -1175,6 +1200,7 @@ export class SerenityGame {
       if (Math.sqrt(dd * dd + dx * dx) < 34) {
         l.taken = true;
         if (this.mode === GameMode.journey) this.journey.lotuses++;
+        this.extras.onLotus();
         this._score += 20;
         this.polish.catchFeedback(this, l.x, l.d, 20, 1);
         this._burst(l.x, l.d, [255, 210, 225], 18, 70);
@@ -1186,6 +1212,9 @@ export class SerenityGame {
     }
     removeWhere(this.lotuses, (l) => l.taken || l.d <= b.d - 300);
     removeWhere(this.whirls, (w) => w.d <= b.d - 400);
+
+    /* --- spirit lights, close passes, koi, bells, swift water --- */
+    this.extras.update(this, dt, wdt, nz);
 
     /* --- koi --- */
     for (const k of this.koi) {
