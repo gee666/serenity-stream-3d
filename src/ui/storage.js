@@ -11,10 +11,16 @@
 //   runs: [ { ts, mode: 'endless'|'journey', level, completed, distanceLi, butterflies,
 //             gracePeak, durationSec, cause } ],      // newest first, at most 60
 //   totals: { endlessRuns, endlessButterflies, endlessSec, endlessBestLi, endlessBestGrace,
-//             butterflies, golden, lotuses, stillness, dragonflies, playSec }  // lifetime, all modes
+//             butterflies, golden, lotuses, stillness, dragonflies, playSec,
+//             wisps, chains, nearMisses, multi, koi, bells, rapids, intentions },  // lifetime, all modes
+//   bests: { wisps, chains, nearMisses, multi, koi, bells, rapids, intentions, maxCombo },  // most in one run
+//   seen: { gifts }                         // how many runs showed the river's gifts card
 // }
 const KEY = 'ss3d.progress.v1';
 const MAX_RUNS = 60;
+/** Counters from sim.extras.stats that are kept as lifetime totals and single-run bests. */
+export const EXTRA_KEYS = ['wisps', 'chains', 'nearMisses', 'multi', 'koi', 'bells', 'rapids', 'intentions'];
+function zeros(keys) { const o = {}; for (const k of keys) o[k] = 0; return o; }
 
 const fresh = () => ({
   v: 1,
@@ -26,7 +32,10 @@ const fresh = () => ({
   totals: {
     endlessRuns: 0, endlessButterflies: 0, endlessSec: 0, endlessBestLi: 0, endlessBestGrace: 0,
     butterflies: 0, golden: 0, lotuses: 0, stillness: 0, dragonflies: 0, playSec: 0,
+    ...zeros(EXTRA_KEYS),
   },
+  bests: zeros([...EXTRA_KEYS, 'maxCombo']),
+  seen: { gifts: 0 },
 });
 
 let data = load();
@@ -40,6 +49,8 @@ function load() {
       ...base, ...raw,
       endless: { ...base.endless, ...raw.endless },
       totals: { ...base.totals, ...raw.totals },
+      bests: { ...base.bests, ...raw.bests },
+      seen: { ...base.seen, ...raw.seen },
       journeys: raw.journeys ?? {},
       whispers: raw.whispers ?? {},
       runs: Array.isArray(raw.runs) ? raw.runs : [],
@@ -125,6 +136,27 @@ export const storage = {
     save();
     return { bests, previous: old };
   },
+
+  get bests() { return data.bests; },
+  /**
+   * Add a finished run's extras.stats to the lifetime totals and bests.
+   * Returns the bests before this run, so screens can mark new ones.
+   */
+  recordExtras(stats) {
+    const before = { ...data.bests };
+    if (!stats) return before;
+    for (const k of EXTRA_KEYS) {
+      const v = Math.max(0, stats[k] | 0);
+      data.totals[k] = (data.totals[k] ?? 0) + v;
+      data.bests[k] = Math.max(data.bests[k] ?? 0, v);
+    }
+    data.bests.maxCombo = Math.max(data.bests.maxCombo ?? 0, stats.maxCombo | 0);
+    save();
+    return before;
+  },
+
+  get giftsSeen() { return data.seen.gifts | 0; },
+  markGiftsSeen() { data.seen.gifts = (data.seen.gifts | 0) + 1; save(); },
 
   reset() { const name = data.name; data = fresh(); data.name = name; save(); },
 };

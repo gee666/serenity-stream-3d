@@ -1,13 +1,11 @@
-// Birds: a skein of red-crowned cranes crossing the sky when the sim calls for
-// it (sim.polish.birdAge), and grey herons standing in the shallows that take
-// off when the boat comes close. One instanced mesh, posed in the vertex shader.
+// Birds: a skein of red-crowned cranes in a V high over the valley, when the sim
+// calls for it (sim.polish.birdAge) and now and then at dawn. One instanced mesh,
+// posed in the vertex shader.
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hash1 } from './common.js';
 
 const MAX_FLOCK = 8;
-const MAX_HERON = 3;
-const MAX = MAX_FLOCK + MAX_HERON;
-const HERON_SPACING = 230; // metres between possible heron spots
+const MAX = MAX_FLOCK;
 
 // parts: 0 body, 1 neck, 2 head, 3 crown, 4 beak, 5 legs, 6 wing coverts, 7 secondaries, 8 primaries, 9 tail
 function birdGeometry(THREE) {
@@ -134,7 +132,7 @@ const VERT_BEGIN = /* glsl */ `
 `;
 
 export function createBirds(ctx, shared) {
-  const { THREE, sim, env, riverGeo } = ctx;
+  const { THREE, sim, env } = ctx;
   const geo = birdGeometry(THREE);
   const aPose = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4).setUsage(THREE.DynamicDrawUsage);
   const aPose2 = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4).setUsage(THREE.DynamicDrawUsage);
@@ -167,7 +165,7 @@ export function createBirds(ctx, shared) {
 
   /* ---------------- flock ---------------- */
   const flock = { active: false, t: 0, life: 44, ox: 0, oy: 0, oz: 0, dx: 0, dz: 0, seed: 0, count: 0 };
-  let lastAge = -1;
+  let lastAge = -1, lastDawn = -1e9;
   function startFlock() {
     const pol = sim.polish;
     const b = ctx.boat.position, f = ctx.boat.forward;
@@ -184,31 +182,11 @@ export function createBirds(ctx, shared) {
     flock.dx = px * speed; flock.dz = pz * speed;
   }
 
-  /* ---------------- herons ---------------- */
-  const herons = [];
-  for (let i = 0; i < MAX_HERON; i++) herons.push({ k: -1, x: 0, y: 0, z: 0, side: 1, state: 0, t: 0, vx: 0, vz: 0, vy: 0, yaw: 0, seed: 0, gone: false });
-  const flown = new Int32Array(16).fill(-99999);
-  let flownHead = 0;
-  const isFlown = (k) => { for (let i = 0; i < flown.length; i++) if (flown[i] === k) return true; return false; };
-
-  function heronSpot(h, k) {
-    const ver = ctx.river.riverParams?.version ?? 0;
-    const r = hash1(k * 12.9898 + ver * 3.7);
-    if (r > 0.6 && !ctx.params.herondemo) return false;
-    const z = -(k * HERON_SPACING + 40 + hash1(k * 4.1 + 1) * (HERON_SPACING - 80));
-    const side = hash1(k * 9.3 + 2) < 0.5 ? -1 : 1;
-    let x = riverGeo.riverCenter(z) + side * (riverGeo.riverHalfWidth(z) - 0.5);
-    for (let i = 0; i < 3; i++) x += side * (-0.5 - riverGeo.shoreDistance(x, z));
-    h.k = k; h.x = x; h.z = z; h.side = side; h.state = 0; h.t = 0; h.gone = false;
-    h.seed = hash1(k * 1.7 + 0.3);
-    h.y = riverGeo.terrainHeight(x, z);
-    h.yaw = Math.atan2(-side, 0.4 * (hash1(k * 2.2) - 0.5)) ;
-    return true;
-  }
-
   function update(frame) {
     const wdt = frame.wdt;
     const pol = sim.polish;
+    const dawn = (env.phase > 4.8 || env.phase < 0.75) && env.daylight > 0.12 && env.weather.rain < 0.4;
+    if (dawn && !flock.active && frame.time - lastDawn > 75) { lastDawn = frame.time; startFlock(); }
     if (((pol.birdAge >= 0 && lastAge < 0 && env.night < 0.5) || ((ctx.params.flock || ctx.params.birddemo) && frame.index % 600 === 30)) && !flock.active) startFlock();
     lastAge = pol.birdAge;
     let n = 0;
@@ -236,73 +214,6 @@ export function createBirds(ctx, shared) {
         n++;
       }
     }
-    // herons: spots along the river near the boat
-    const bz = ctx.boat.position.z, bx = ctx.boat.position.x;
-    const k0 = Math.floor(-bz / HERON_SPACING);
-    for (let i = 0; i < MAX_HERON; i++) {
-      const want = k0 + i - 0;
-      const h = herons[(want % MAX_HERON + MAX_HERON) % MAX_HERON];
-      if (h.k !== want && h.state === 0) {
-        h.k = -1;
-        if (want >= 0 && !isFlown(want)) heronSpot(h, want);
-        else h.k = want, h.gone = true;
-      }
-    }
-    if (ctx.params.herondemo === 'close') {
-      // debug: one heron in front of the camera, standing 3 s then taking off, repeating
-      const h = herons[0], cam = frame.camera;
-      cam.getWorldDirection(p3); p3.y = 0; p3.normalize();
-      const cyc = ft % 9;
-      if (cyc < 3 || h.state === 0) {
-        h.k = 1; h.gone = false; h.state = 0; h.side = 1;
-        h.x = cam.position.x + p3.x * 7 - p3.z * 1.5; h.z = cam.position.z + p3.z * 7 + p3.x * 1.5; h.y = -0.25;
-        h.yaw = Math.atan2(-p3.z, p3.x) + 0.9;
-        if (cyc >= 3) { h.state = 1; h.t = 0; h.vx = -p3.z; h.vz = p3.x; }
-      }
-      for (let i = 1; i < herons.length; i++) herons[i].gone = true;
-    }
-    for (const h of herons) {
-      if (h.k < 0 || h.gone) continue;
-      const dx = h.x - bx, dz = h.z - bz;
-      if (h.state === 0) {
-        if (dx * dx + dz * dz < 15 * 15 && ctx.params.herondemo !== 'close') {
-          h.state = 1; h.t = 0;
-          flown[flownHead] = h.k; flownHead = (flownHead + 1) % flown.length;
-          // away from the river, a little downstream
-          const ax = h.side * 1.0, az = -0.6;
-          const l = Math.hypot(ax, az);
-          h.vx = ax / l; h.vz = az / l;
-        } else if (dz > 40) { h.gone = true; continue; }
-      }
-      let stand = 1, fold = 1, tuck = 0, amp = 0, ph = 0, pitch = 0.32, bob = 0.02 * Math.sin(ft * 0.5 + h.seed * 9);
-      let x = h.x, y = h.y + 0.84, z = h.z, yaw = h.yaw;
-      if (h.state === 1) {
-        h.t += wdt;
-        const t = h.t;
-        const sp = Math.min(9, 1.5 + t * 2.2);
-        h.x += h.vx * sp * wdt; h.z += h.vz * sp * wdt;
-        h.vy = Math.min(3, 0.6 + t * 1.4);
-        h.y += h.vy * wdt * (t < 6 ? 1 : 0.4);
-        x = h.x; z = h.z; y = h.y + 0.84;
-        const targetYaw = Math.atan2(h.vx, h.vz);
-        const k = Math.min(1, t * 1.5);
-        yaw = h.yaw + Math.atan2(Math.sin(targetYaw - h.yaw), Math.cos(targetYaw - h.yaw)) * k;
-        stand = Math.max(0, 1 - t * 1.1);
-        fold = Math.max(0, 1 - t * 2.5);
-        tuck = Math.min(1, t * 0.6);
-        amp = 0.85 * (1 - fold);
-        ph = ft * 2 * Math.PI * (t < 1.5 ? 1.6 : 1.15) + h.seed * 6;
-        pitch = 0.32 * stand + 0.08 * (1 - stand) - 0.1 * Math.sin(ph) * (1 - stand);
-        bob = 0;
-        if (t > 30) { h.gone = true; h.state = 0; continue; }
-      }
-      eul.set(-pitch, yaw, 0, 'YXZ'); q.setFromEuler(eul);
-      m4.compose(p3.set(x, y, z), q, s3.setScalar(0.92));
-      m4.toArray(mesh.instanceMatrix.array, n * 16);
-      P[n * 4] = ph; P[n * 4 + 1] = stand; P[n * 4 + 2] = tuck; P[n * 4 + 3] = 1;
-      P2[n * 4] = amp; P2[n * 4 + 1] = fold; P2[n * 4 + 2] = bob; P2[n * 4 + 3] = pitch;
-      n++;
-    }
     mesh.count = n;
     mesh.instanceMatrix.needsUpdate = true;
     aPose.needsUpdate = true; aPose2.needsUpdate = true;
@@ -310,7 +221,7 @@ export function createBirds(ctx, shared) {
 
   return {
     update,
-    reset() { flock.active = false; lastAge = -1; for (const h of herons) { h.k = -1; h.state = 0; h.gone = false; } flown.fill(-99999); },
+    reset() { flock.active = false; lastAge = -1; lastDawn = -1e9; },
     dispose() { geo.dispose(); mat.dispose(); mesh.removeFromParent(); },
   };
 }

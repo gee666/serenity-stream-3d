@@ -16,7 +16,7 @@ const halfW = (t) => (t < 0.3 ? 0.012 + 0.083 * Math.pow(Math.sin((t / 0.3) * Ma
 const halfH = (t) => halfW(t) * (t < 0.12 ? 1.0 + t * 1.5 : 1.18);
 const yC = (t) => -0.012 * Math.sin(Math.min(1, t / T_BODY) * Math.PI);
 
-function fishGeometry(THREE) {
+export function fishGeometry(THREE) {
   const parts = [];
   const finish = (g, part) => {
     const n = g.attributes.position.count;
@@ -122,6 +122,9 @@ const VERT_PARS = /* glsl */ `
 attribute vec2 aPart;
 attribute vec4 aKoi;   // wave phase, pattern, seed, amplitude scale
 uniform float uFT;
+#ifdef KOI_LEAPER
+uniform float uCurl;
+#endif
 varying vec2 vKUv;
 varying vec3 vKInfo;   // part, pattern, seed
 float koiWave(float t) {
@@ -134,6 +137,10 @@ const VERT_BEGIN = /* glsl */ `
   float kt = aPart.y;
   float kPart = aPart.x;
   transformed.x += koiWave(kt);
+#ifdef KOI_LEAPER
+  // the body follows the curve of the leap (C-bend in the vertical plane)
+  transformed.y -= uCurl * (kt - 0.45) * (kt - 0.45);
+#endif
   // gentle counter-yaw of the head keeps the body from wagging like a stick
   if (kPart > 2.5 && kPart < 3.5) {
     // pectoral fins scull slowly
@@ -192,16 +199,21 @@ const FRAG_MAP = /* glsl */ `
       kc = mix(kc, kWhite, smoothstep(0.62, 0.64, n2) + belly * 0.7);
     } else if (kPat == 5) { // orenji
       kc = kOrange * (0.85 + 0.25 * n2); kMetal = 0.45;
+    } else if (kPat == 7) { // golden leaper: yamabuki ogon, red-gold back
+      vec3 back = vec3(0.85, 0.16, 0.015);
+      kc = mix(vec3(1.0, 0.5, 0.07), back, smoothstep(0.2, 0.9, top) * (0.55 + 0.45 * n1));
+      kc *= 0.85 + 0.3 * n2;
+      kMetal = 0.8;
     } else { // wild fish: olive back, silver flanks
       kc = mix(vec3(0.55, 0.58, 0.55), vec3(0.12, 0.14, 0.1), top); kMetal = 0.6;
     }
-    kc = mix(kc, mix(kc, vec3(0.86, 0.84, 0.8), 0.6), belly * (kPat == 4 ? 0.3 : 1.0));
+    kc = mix(kc, mix(kc, kPat == 7 ? vec3(1.0, 0.8, 0.42) : vec3(0.86, 0.84, 0.8), 0.6), belly * (kPat == 4 ? 0.3 : 1.0));
     // reticulated scales
     vec2 sc = vec2(t * 46.0, ar * 30.0);
     sc.x += step(1.0, mod(floor(sc.y), 2.0)) * 0.5;
     vec2 f = fract(sc) - 0.5;
     float edge = smoothstep(0.32, 0.5, length(f * vec2(1.0, 1.3)));
-    kc *= 1.0 - 0.12 * edge * step(0.06, t);
+    kc *= 1.0 - (kPat == 7 ? 0.3 : 0.12) * edge * step(0.06, t);
     // eyes
     float eye = min(length(vec2((t - 0.065) * 3.0, ar - 0.07)), length(vec2((t - 0.065) * 3.0, ar - 0.43)));
     kc = mix(kc, vec3(0.01), smoothstep(0.022, 0.016, eye));
@@ -220,35 +232,86 @@ const FRAG_MAP = /* glsl */ `
       kA = smoothstep(1.0, 0.9, r);
     }
     float rays = 0.88 + 0.12 * sin((kPart < 1.5 ? vKUv.y * 40.0 : vKUv.x * 30.0 + vKUv.y * 6.0));
-    vec3 fc = kPat == 2 ? kGold : kPat == 5 ? kOrange : kPat == 6 ? vec3(0.4, 0.42, 0.38) : vec3(0.85, 0.84, 0.8);
+    vec3 fc = kPat == 2 || kPat == 7 ? kGold : kPat == 5 ? kOrange : kPat == 6 ? vec3(0.4, 0.42, 0.38) : vec3(0.85, 0.84, 0.8);
     if (kPat == 4) fc = mix(kBlack, fc, 0.5 + 0.5 * vKUv.x);
     kc = fc * rays;
-    kMetal = (kPat == 2 || kPat == 5) ? 0.4 : 0.0;
+    kMetal = (kPat == 2 || kPat == 5 || kPat == 7) ? 0.4 : 0.0;
   } else {
     kc = vec3(0.7, 0.66, 0.6);
   }
+#ifdef KOI_LEAPER
+  vec3 kBase = kc;
+  kc = mix(kc, vec3(0.035, 0.03, 0.02), uShade);
+  kMetal *= 1.0 - uShade;
+#endif
   diffuseColor = vec4(kc, kA);
 `;
+
+// leaper only: scale glints that catch the sun, and a soft glow at night
+const FRAG_LEAPER_PARS = /* glsl */ `
+uniform float uShade;
+uniform float uGlow;
+uniform float uGlint;
+uniform float uFT;
+uniform vec3 uLightDir;
+uniform vec3 uLightColor;
+`;
+const FRAG_LEAPER_EMISSIVE = /* glsl */ `
+  {
+    vec3 lv = normalize((viewMatrix * vec4(uLightDir, 0.0)).xyz);
+    vec3 vv = normalize(vViewPosition);
+    vec3 hv = normalize(lv + vv);
+    vec2 sc = vec2(vKUv.x * 46.0, vKUv.y * 30.0);
+    sc.x += step(1.0, mod(floor(sc.y), 2.0)) * 0.5;
+    vec2 cell = floor(sc);
+    float r = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+    vec3 jit = vec3(r, fract(r * 7.13), fract(r * 13.71)) - 0.5;
+    vec3 nj = normalize(normal + jit * 0.9);
+    float tw = smoothstep(0.35, 1.0, sin(uFT * (3.0 + 4.0 * r) + r * 40.0));
+    float g = pow(max(dot(nj, hv), 0.0), 24.0) * tw * (kPart < 0.5 ? 1.0 : 0.3);
+    float lit = max(dot(normal, lv), 0.0) * 0.6 + 0.4;
+    float keep = (1.0 - uShade) * kA;
+    totalEmissiveRadiance += uLightColor * vec3(1.0, 0.8, 0.45) * g * lit * uGlint * keep;
+    totalEmissiveRadiance += kBase * uGlow * keep * (kPart < 0.5 ? 1.0 : 0.7);
+  }
+`;
+
+/**
+ * Koi material. With `leaper` it also takes `uniforms` {uShade, uGlow, uGlint, uCurl}
+ * (objects with `.value`) for the golden leaping koi.
+ */
+export function koiMaterial(ctx, shared, leaper = null) {
+  const { THREE, env } = ctx;
+  const msaa = (ctx.quality.msaa ?? 0) > 0;
+  const mat = new THREE.MeshStandardMaterial({ roughness: leaper ? 0.3 : 0.38, metalness: 0.0, side: THREE.DoubleSide, alphaTest: 0.5, alphaToCoverage: msaa });
+  if (leaper) mat.defines = { KOI_LEAPER: 1 };
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uFT = shared.uFT;
+    shader.uniforms.uNoise = env.uniforms.uNoise;
+    if (leaper) {
+      Object.assign(shader.uniforms, leaper);
+      shader.uniforms.uLightDir = env.uniforms.uLightDir;
+      shader.uniforms.uLightColor = env.uniforms.uLightColor;
+    }
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\n' + VERT_PARS)
+      .replace('#include <begin_vertex>', VERT_BEGIN);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + FRAG_PARS + (leaper ? FRAG_LEAPER_PARS : ''))
+      .replace('#include <map_fragment>', FRAG_MAP)
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = kMetal;');
+    if (leaper) shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + FRAG_LEAPER_EMISSIVE);
+  };
+  mat.customProgramCacheKey = () => (leaper ? 'fauna-koi-leaper' : 'fauna-koi');
+  return mat;
+}
 
 export function createKoi(ctx, shared) {
   const { THREE, sim, coords, env, riverGeo } = ctx;
   const geo = fishGeometry(THREE);
   const aKoi = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4).setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('aKoi', aKoi);
-  const msaa = (ctx.quality.msaa ?? 0) > 0;
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.38, metalness: 0.0, side: THREE.DoubleSide, alphaTest: 0.5, alphaToCoverage: msaa });
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uFT = shared.uFT;
-    shader.uniforms.uNoise = env.uniforms.uNoise;
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\n' + VERT_PARS)
-      .replace('#include <begin_vertex>', VERT_BEGIN);
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + FRAG_PARS)
-      .replace('#include <map_fragment>', FRAG_MAP)
-      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = kMetal;');
-  };
-  mat.customProgramCacheKey = () => 'fauna-koi';
+  const mat = koiMaterial(ctx, shared);
   const mesh = new THREE.InstancedMesh(geo, mat, MAX);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = true;

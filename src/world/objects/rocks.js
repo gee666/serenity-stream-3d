@@ -27,7 +27,7 @@ const GRASS = lin(0.36, 0.46, 0.16), GRASS_DRY = lin(0.60, 0.56, 0.32);
  * One boulder around (cx, cz). R horizontal radius at the waterline, H height above water.
  * Returns indexed geometry with position, normal, color, aMat.
  */
-function boulder(R, H, detail, P, cx, cz) {
+export function boulder(R, H, detail, P, cx, cz) {
   let geo = new THREE.IcosahedronGeometry(1, detail);
   geo.deleteAttribute('normal'); geo.deleteAttribute('uv');
   geo = mergeVertices(geo);
@@ -213,7 +213,7 @@ function topPoint(geo, cx, cz, R) {
   return [bx, best, bz];
 }
 
-function params(rnd, R) {
+export function stoneParams(rnd, R) {
   const sn = [(rnd() - 0.5) * 0.7, 1, (rnd() - 0.5) * 0.7];
   const l = Math.hypot(...sn); sn[0] /= l; sn[1] /= l; sn[2] /= l;
   const cracks = [];
@@ -242,12 +242,12 @@ export function buildRock(rock, S, lo) {
   const rnd = rng(Math.floor(rock.seed * 1e6) + 7);
   const R = rock.r * S;
   const H = clamp(0.45 + R * 0.42 + rnd() * 0.55, 0.5, 1.6);
-  const P = params(rnd, R);
+  const P = stoneParams(rnd, R);
   const parts = [boulder(R, H, lo ? LO_DETAIL : HI_DETAIL, P, 0, 0)];
   const nComp = rnd() < 0.45 ? 1 + Math.floor(rnd() * 2) : 0;
   for (let c = 0; c < nComp; c++) {
     const a = rnd() * Math.PI * 2, rr = R * (0.32 + rnd() * 0.22);
-    const P2 = params(rnd, rr); P2.stone = P.stone;
+    const P2 = stoneParams(rnd, rr); P2.stone = P.stone;
     const dist = R * (0.85 + rnd() * 0.2);
     parts.push(boulder(rr, clamp(H * (0.3 + rnd() * 0.45), 0.25, 1.1), lo ? LO_SUB : HI_SUB, P2, Math.cos(a) * dist, Math.sin(a) * dist));
   }
@@ -276,7 +276,14 @@ export function createRocks(ctx) {
       varying float vMat; varying vec3 vLocal; varying vec3 vLN; ${BUMP_GLSL}`,
     fColor: `
       float roH = roTri(uNoise, vLocal, vLN, .9) * .6 + roTri(uNoise, vLocal, vLN, 3.1) * .4;
-      diffuseColor.rgb *= .82 + .36 * roH;`,
+      diffuseColor.rgb *= .82 + .36 * roH;
+      // Shader moss cushions on the tops and pale lichen rosettes on dry stone (on top of the baked colours).
+      float roUp = clamp(vLN.y, 0., 1.);
+      float roMs = smoothstep(.5, .72, texture2D(uNoise, vLocal.xz * .42 + 3.7).r + roUp * .22 + roH * .12)
+        * smoothstep(.5, .88, roUp) * smoothstep(.12, .42, vLocal.y) * (1. - vMat);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.055, .085, .022) * (.8 + .5 * roH), roMs * .6);
+      float roLi = smoothstep(.8, .88, texture2D(uNoise, vLocal.xz * 1.9 + vLocal.y * .6).b) * smoothstep(.28, .6, vLocal.y) * (1. - roMs) * (1. - vMat);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.36, .37, .3), roLi * .45);`,
     fRough: `
       float roWet = smoothstep(.34, .0, vLocal.y + (roH - .5) * .2);
       roughnessFactor = mix(mix(.82, .96, vMat), .28, roWet);

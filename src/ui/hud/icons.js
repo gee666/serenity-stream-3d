@@ -30,6 +30,18 @@ export const icons = {
   clock: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
   gust: svg('<path d="M3 9h10.5a2.8 2.8 0 1 0-2.8-2.8"/><path d="M3 13h15.5a2.8 2.8 0 1 1-2.8 2.8"/><path d="M3 17h7"/>'),
   blossom: lotus(),
+  // gameplay extras
+  wisp: svg('<circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="5.6" opacity=".55"/>' +
+    '<path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4" opacity=".7"/>'),
+  trail: svg('<path d="M3 18.5c3.5-1 4.5-6 8.5-6.5s5-5.5 9.5-6.5" opacity=".4" stroke-dasharray="1 2.6"/>' +
+    '<circle cx="4.5" cy="18" r="1.7" fill="currentColor" stroke="none"/><circle cx="11.5" cy="12.3" r="1.7" fill="currentColor" stroke="none"/><circle cx="19" cy="6.6" r="1.7" fill="currentColor" stroke="none"/>'),
+  pass: svg('<path d="M2.5 19.5h19"/><path d="M9 19.5c0-3.3 1.8-5.6 4.2-5.6s4.2 2.3 4.2 5.6"/><path d="M3.5 15.5c1.5-5 4-8.5 9.5-9.5" stroke-dasharray="1.2 2.2"/><path d="M10.8 4.3 13.4 6l-1.9 2.4"/>'),
+  double: svg('<path d="M3.5 7.5a8.5 8.5 0 0 0 17 0"/><path d="M3.5 7.5h17" opacity=".5"/><circle cx="9" cy="11.6" r="2.1"/><circle cx="15" cy="11.6" r="2.1"/>'),
+  koi: svg('<path d="M3.5 12.5c2.8-4.6 8.4-5.6 12.5-2.3l4.3-3.1v10.3L16 14.3c-4.1 3.3-9.7 2.4-12.5-1.8Z"/><path d="M9.5 8.6c.6 1.6.6 4.2 0 6.4" opacity=".55"/><circle cx="6.6" cy="11.6" r=".7" fill="currentColor" stroke="none"/>'),
+  bell: svg('<path d="M12 2.8v2.2M8.2 5h7.6"/><path d="M8 5c-.2 4.8-.9 9.5-2.6 12.5h13.2C16.9 14.5 16.2 9.8 16 5"/><path d="M5.4 17.5h13.2"/><path d="M8.4 10.5h7.2" opacity=".5"/><circle cx="12" cy="20.2" r="1.1"/>'),
+  swift: svg('<path d="M2.5 8c3-2.2 5.5 2.2 8.5 0s5.5-2.2 8.5 0"/><path d="M2.5 12.5c3-2.2 5.5 2.2 8.5 0s5.5-2.2 8.5 0"/><path d="M2.5 17c3-2.2 5.5 2.2 8.5 0s5.5-2.2 8.5 0"/><path d="m19 9.5 2.5 3-2.5 3" opacity=".7"/>'),
+  intention: svg('<circle cx="12" cy="12" r="8.3"/><path d="m8.4 12.3 2.5 2.5 4.9-5.2"/>'),
+  combo: svg('<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>'),
 };
 
 export const omenIcons = {

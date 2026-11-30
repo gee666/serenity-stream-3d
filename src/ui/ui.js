@@ -2,6 +2,7 @@
 // Plain DOM + CSS, mounted in ctx.uiRoot. See storage.js for the saved progress schema.
 import './ui.css';
 import './screens.css';
+import './extras.css';
 import { settings } from './settings.js';
 import { storage } from './storage.js';
 import { t, setLanguage } from './i18n/index.js';
@@ -16,10 +17,15 @@ import { createJourneys } from './screens/journeys.js';
 import { createWhispers } from './screens/whispers.js';
 import { createStats } from './screens/stats.js';
 import { createSettings } from './screens/settingsScreen.js';
+import { createHelp } from './screens/help.js';
+
+// Sim toasts built with numbers inside: [pattern, English key with {n} and {m}].
+const NUMBER_TOASTS = [[/^(\d+) in one sweep \u00b7 \+(\d+)$/, '{n} in one sweep \u00b7 +{m}']];
 
 export async function create(ctx) {
   const { app, events, sim } = ctx;
-  setLanguage(settings.get('language'));
+  // ?lang=ru shows a language for testing without saving it
+  setLanguage(ctx.params.lang ?? settings.get('language'));
 
   const root = h('div.ss-root');
   const prm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -37,6 +43,10 @@ export async function create(ctx) {
     toastText(english) {
       if (english === 'the lotus is full — double-tap the water' && !ui.touch) {
         return t(padSeen ? 'the lotus is full — press X' : 'the lotus is full — press F');
+      }
+      for (const [re, key] of NUMBER_TOASTS) {
+        const m = re.exec(english);
+        if (m) return t(key, { n: m[1], m: m[2] });
       }
       return t(english);
     },
@@ -56,6 +66,7 @@ export async function create(ctx) {
     whispers: createWhispers(ui),
     stats: createStats(ui),
     settings: createSettings(ui),
+    help: createHelp(ui),
   };
   const live = h('div.ss-sr', { 'aria-live': 'polite', role: 'status' });
   root.append(hud.el, banners.el, ...Object.values(screens).map((s) => s.el), live);
@@ -151,7 +162,11 @@ export async function create(ctx) {
     if (!attract) {
       weatherToasts.resetRun();
       if (run.mode === 'journey' && sim.level) banners.startIntro(sim.level);
-      if (settings.get('hints') && !app.autopilot) banners.startGuide();
+      const guide = settings.get('hints') && !app.autopilot;
+      if (guide) banners.startGuide();
+      if ((storage.giftsSeen < 3 && !app.autopilot) || ctx.params.gifts) {
+        banners.startGifts(guide ? 1.5 : 4, run.mode === 'journey');
+      }
       const mode = localStorage.getItem('ss3d.camera');
       if (mode && ctx.cameraRig.mode !== mode && !ctx.params.cam) ctx.cameraRig.setMode(mode, true);
     }
@@ -162,7 +177,8 @@ export async function create(ctx) {
   events.on('death', () => {
     if (app.attract) return;
     const prevDist = storage.bestDistance, prevScore = storage.bestScore;
-    screens.death.capture(prevDist, prevScore);
+    const extraBests = storage.recordExtras(sim.extras?.stats);
+    screens.death.capture(prevDist, prevScore, extraBests);
     finishRun(false);
     applyBests();
     banners.clear();
@@ -171,8 +187,9 @@ export async function create(ctx) {
   });
   events.on('arrive', () => {
     if (app.attract) return;
+    const extraBests = storage.recordExtras(sim.extras?.stats);
     const bests = finishRun(true);
-    screens.arrival.capture(bests ?? {});
+    screens.arrival.capture(bests ?? {}, extraBests);
     banners.clear();
     clearTimeout(overlayTimer);
     overlayTimer = setTimeout(() => { overlayReady.arrived = true; refresh(); }, 600);
@@ -276,6 +293,16 @@ export async function create(ctx) {
 
   refresh();
 
+  // Debug: ?ui=stats|help|settings|whispers|journeys opens a screen on the title;
+  // ?ui=pause pauses a few seconds into a run.
+  const debugScreen = ctx.params.ui;
+  if (debugScreen === 'pause') {
+    events.on('start', (run, attract) => { if (!attract) setTimeout(() => { if (app.state === 'playing') app.pause(); }, 6000); });
+  } else if (debugScreen && screens[debugScreen]) {
+    const tryOpen = () => { if (app.state === 'title') open(debugScreen); else setTimeout(tryOpen, 500); };
+    setTimeout(tryOpen, 1500);
+  }
+
   return {
     preUpdate() {},
     update(frame) {
@@ -289,8 +316,13 @@ export async function create(ctx) {
     resize() { screens.journeys.resize?.(); },
     /** Show a short toast (English key, translated). */
     toast: (text) => banners.showToast(text),
-    /** Open a menu screen by name: journeys | whispers | stats | settings. */
+    /** Open a menu screen by name: journeys | whispers | stats | settings | help. */
     open,
+    /** Gamepad B: close the top sheet, or leave the pause screen. */
+    navBack() {
+      if (stack.length) back();
+      else if (app.state === 'paused') app.resume();
+    },
     /** Translate an English UI or sim string into the current language. */
     t,
     storage,

@@ -3,6 +3,7 @@ import { h, button } from './dom.js';
 import { t } from '../i18n/index.js';
 import { overlay } from './shell.js';
 import { icons } from '../hud/icons.js';
+import { runStatsBlock } from './gifts.js';
 
 export function createDeath(ui) {
   const { ctx } = ui;
@@ -12,10 +13,11 @@ export function createDeath(ui) {
   const quote = h('blockquote.death-quote');
   const stats = h('div.death-stats');
   const line = h('div.death-line');
+  const extra = h('div.death-extra');
   const again = button('DRIFT AGAIN', () => ui.begin(() => ctx.app.restart()), 'primary');
   const journeysLink = button('the journeys', () => ui.goJourneys(), 'link');
   const dot = h('span.dot', { text: '·', 'aria-hidden': 'true' });
-  panel.append(mark, title, quote, stats, line, h('div.ss-hair'),
+  panel.append(mark, title, quote, stats, line, extra, h('div.ss-hair'),
     h('div.ov-actions', null, again),
     h('div.ov-links', null, journeysLink, dot, button('home', () => ui.goHome(), 'link')));
 
@@ -46,12 +48,15 @@ export function createDeath(ui) {
     line.replaceChildren(
       h('span', { text: t('{count} butterflies · grace {grace}', { count: s.caught, grace: s.peak }) }),
       ...(s.bestGrace > 0 ? [h('span.death-best', { text: ` · ${t('highest grace')} ${Math.max(s.bestGrace, s.peak)}` })] : []));
+    const block = runStatsBlock(s.extras, s.extraBests, { endless: !journey });
+    extra.hidden = !block;
+    extra.replaceChildren(...(block ? [block] : []));
   }
 
   return {
     el,
     /** Captured at the moment of death, before storage updates the bests. */
-    capture(prevBestDistance, prevBestScore) {
+    capture(prevBestDistance, prevBestScore, extraBests = {}) {
       const sim = ctx.sim;
       const li = Math.floor(sim.distance / 100);
       snap = {
@@ -59,6 +64,7 @@ export function createDeath(ui) {
         li, bestLi: Math.floor(prevBestDistance / 100), record: prevBestDistance > 0 ? sim.distance > prevBestDistance : li > 0,
         percent: Math.floor(sim.journeyProgress * 100), caught: sim.caught, peak: Math.round(sim.scorePeak),
         bestGrace: prevBestScore,
+        extras: { ...sim.extras?.stats }, extraBests,
       };
     },
     onOpen: render,

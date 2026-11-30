@@ -158,7 +158,17 @@ export function createRain(ctx, { alpha, shared }) {
         const r = 1.5 + Math.sqrt(Math.random()) * 13, a = (Math.random() - 0.5) * 2.4 + Math.atan2(viewH.x, viewH.z);
         const x = cp.x + Math.sin(a) * r, z = cp.z + Math.cos(a) * r;
         if (riverGeo.shoreDistance(x, z) > -0.2) continue;
-        splash(x, water.heightAt(x, z), z, 0.07 + Math.random() * 0.09);
+        const hy = water.heightAt(x, z);
+        splash(x, hy, z, 0.07 + Math.random() * 0.09);
+        // the ring it leaves on the surface
+        if (Math.random() < 0.7) {
+          T.x = x; T.y = hy + 0.01; T.z = z; T.vx = T.vy = T.vz = 0;
+          T.life = 0.55 + Math.random() * 0.35; T.size0 = 0.04; T.size1 = 0.32 + Math.random() * 0.22;
+          T.r = T.g = T.b = 0.85; T.a = 0.3; T.cell = CELL.RING; T.mode = MODE.FLAT;
+          T.rot = 0; T.rotV = 0; T.drag = 0; T.grav = 0; T.flags = FLAG.SURFACE; T.lit = 1; T.stretch = 0;
+          T.swirl = 0; T.fadeIn = 0.03; T.sparkle = 0; T.fadeOut = 0.2;
+          alpha.pool.emit(T);
+        }
       }
       // on the boat: gunwales and thwarts (approximated by boxes in hull space)
       const root = ctx.boat.root;

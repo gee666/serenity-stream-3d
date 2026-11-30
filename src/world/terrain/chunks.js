@@ -8,11 +8,23 @@
 import * as THREE from 'three';
 
 export const CHUNK_LEN = 40;
-/** Row spacing per LOD (must divide CHUNK_LEN). */
-const LOD_DZ = [0.8, 2, 4];
+/** Row segments per chunk per LOD (row spacing 0.83, 1.67, 3.33, 6.67 m). */
+const LOD_ROWS = [48, 24, 12, 6];
+const LOD_DZ = LOD_ROWS.map((r) => CHUNK_LEN / r);
 const SEAM_DZ = 0.8;
 /** LOD by distance of the chunk to the boat (m). */
-const LOD_DIST = [60, 170];
+const LOD_DIST = [50, 120, 230];
+
+/**
+ * Row step of a column at LOD 0, in rows: columns far from the shore keep
+ * fewer rows (the strips between columns are zipper-stitched, so there are no
+ * T-junctions). Every step divides the row count, so chunk boundary rows are
+ * complete and neighbouring chunks of any LOD still share them exactly.
+ */
+function columnStep0(kind, v) {
+  if (kind === 0) return v < 0.45 ? 2 : 1; // bed: the deep middle is smooth
+  return v <= 14 ? 1 : v <= 32 ? 2 : v <= 70 ? 4 : v <= 130 ? 8 : 16;
+}
 
 /* ---------------- global column layout ---------------- */
 function buildColumns() {
@@ -24,7 +36,7 @@ function buildColumns() {
   while (s < 205) { land.push(s); step = Math.min(step * 1.16, 16); s += step; }
   land.push(205);
   // bed fractions t of the half width (0 centre, 1 shore), denser near the shore
-  const NB = 34;
+  const NB = 28;
   const bed = [];
   for (let i = 1; i < NB; i++) { const u = i / NB; bed.push(1 - Math.pow(1 - u, 1.35)); }
   const cols = []; // { side, kind: 0 bed / 1 land, v }
@@ -44,20 +56,33 @@ export function createChunkSystem(ctx, material) {
   const COLS = buildColumns();
   const NC = COLS.n;
 
-  const indexByLod = LOD_DZ.map((dz) => {
-    const rows = Math.round(CHUNK_LEN / dz) + 1;
-    const idx = new Uint16Array((rows - 1) * (NC - 1) * 6);
-    let k = 0;
-    for (let i = 0; i < rows - 1; i++) {
-      for (let j = 0; j < NC - 1; j++) {
-        const a = i * NC + j, b = a + 1, c = a + NC, d = c + 1;
-        // alternate diagonals by quadrant for a more isotropic tessellation
-        // (a: row i col j; c: next row downstream (-z); b: next column +x) -> CCW seen from above
-        if ((i + j) & 1) { idx[k++] = a; idx[k++] = b; idx[k++] = c; idx[k++] = b; idx[k++] = d; idx[k++] = c; }
-        else { idx[k++] = a; idx[k++] = d; idx[k++] = c; idx[k++] = a; idx[k++] = b; idx[k++] = d; }
+  const indexByLod = LOD_ROWS.map((R, lod) => {
+    let maxStep = 1;
+    while (R % (maxStep * 2) === 0) maxStep *= 2;
+    const step = new Int32Array(NC);
+    for (let j = 0; j < NC; j++) step[j] = Math.min(maxStep, Math.max(1, columnStep0(COLS.kind[j], COLS.val[j]) >> lod));
+    const idx = [];
+    // zipper between column j (rows multiple of step[j]) and j+1; rows run downstream (-z),
+    // columns towards +x, so (L_i, R_i, L_i+1) and (L_i, R_i, R_i+1) are CCW seen from above.
+    for (let j = 0; j < NC - 1; j++) {
+      const sl = step[j], sr = step[j + 1];
+      let l = 0, r = 0, flip = j & 1;
+      while (l < R || r < R) {
+        const ln = l + sl, rn = r + sr;
+        const takeL = r >= R || (l < R && (ln < rn || (ln === rn && flip)));
+        if (ln === rn) flip ^= 1;
+        if (takeL) { idx.push(l * NC + j, r * NC + j + 1, ln * NC + j); l = ln; }
+        else { idx.push(l * NC + j, r * NC + j + 1, rn * NC + j + 1); r = rn; }
       }
     }
-    return new THREE.BufferAttribute(idx, 1);
+    return new THREE.BufferAttribute(new Uint16Array(idx), 1);
+  });
+
+  // bank side per vertex (-1 left, +1 right, 0 centre line): same for every chunk of a LOD
+  const sideByLod = LOD_ROWS.map((R) => {
+    const a = new Float32Array((R + 1) * NC);
+    for (let i = 0; i <= R; i++) for (let j = 0; j < NC; j++) a[i * NC + j] = COLS.side[j];
+    return new THREE.BufferAttribute(a, 1);
   });
 
   // pooled geometries per LOD
@@ -65,12 +90,13 @@ export function createChunkSystem(ctx, material) {
   function takeGeometry(lod) {
     const g = pool[lod].pop();
     if (g) return g;
-    const rows = Math.round(CHUNK_LEN / LOD_DZ[lod]) + 1;
+    const rows = LOD_ROWS[lod] + 1;
     const nv = rows * NC;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
     geo.setAttribute('aShore', new THREE.BufferAttribute(new Float32Array(nv), 1));
+    geo.setAttribute('aSide', sideByLod[lod]);
     geo.setIndex(indexByLod[lod]);
     geo.userData.lod = lod;
     geo.userData.rows = rows;
@@ -166,7 +192,7 @@ export function createChunkSystem(ctx, material) {
     const zA = chunkZ0(k), zB = zA - CHUNK_LEN;
     return Math.max(0, bz - zA, zB - bz);
   }
-  function lodFor(dist) { return dist < LOD_DIST[0] ? 0 : dist < LOD_DIST[1] ? 1 : 2; }
+  function lodFor(dist) { return dist < LOD_DIST[0] ? 0 : dist < LOD_DIST[1] ? 1 : dist < LOD_DIST[2] ? 2 : 3; }
 
   function newChunk(k) {
     const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);

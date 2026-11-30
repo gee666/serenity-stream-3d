@@ -92,6 +92,7 @@ export function createLabels(ctx) {
   return {
     /** Spawn a label at a world position. css: CSS colour of the glyphs. glow: HDR multiplier. */
     add(text, x, y, z, css, glow = 1.4) {
+      if (ctx.app.attract) return; // no score labels over the title menu
       total++;
       const l = labels[next]; next = (next + 1) % MAX;
       l.on = true; l.x = x; l.y = y; l.z = z; l.age = 0; l.slot = slotFor(text, css); l.glow = glow;

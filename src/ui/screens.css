@@ -396,7 +396,7 @@
 .arr-stat .ico { color: rgba(207, 217, 210, .8); }
 .arr-stat.gold .ico { color: #ffd76a; filter: drop-shadow(0 0 5px rgba(255, 215, 106, .55)); }
 .st-grid { display: flex; flex-wrap: wrap; justify-content: center; }
-.st-card { flex: 0 1 10rem; min-width: min(9rem, calc(50% - .4rem)); }
+.st-card { flex: 1 1 8.2rem; max-width: 10.5rem; min-width: min(8rem, calc(50% - .4rem)); }
 .ss-sheet-sub:empty { display: none; }
 @media (max-width: 560px) {
   .ss-guide .ss-help-rows { grid-template-columns: auto 1fr; gap: .25rem .8rem; }

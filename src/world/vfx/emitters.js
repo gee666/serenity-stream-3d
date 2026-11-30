@@ -38,13 +38,15 @@ export function createEmitters(fx) {
 
   function boatSpray(dt) {
     const fwd = boat.forward, right = boat.right;
-    const sp = boat.speed, k = sat(boat.relSpeed / 9);
-    const thr = boat.throttle > 0 ? 1.7 : boat.throttle < 0 ? 0.6 : 1;
+    // swift water: the hull ploughs through standing waves, so spray even at drift speed
+    const rap = water.rapid ?? 0;
+    const sp = boat.speed, k = Math.max(sat(boat.relSpeed / 9), 0.85 * rap);
+    const thr = (boat.throttle > 0 ? 1.7 : boat.throttle < 0 ? 0.6 : 1) * (1 + 1.6 * rap);
     // bow slams: pitch rate going bow-down quickly
     const pr = (boat.pitch - lastPitch) / Math.max(dt, 1e-3);
     lastPitch = boat.pitch;
     pitchRate += (pr - pitchRate) * Math.min(1, dt * 20);
-    const slam = sat((-pitchRate - 0.12) * 4) * (0.4 + k);
+    const slam = sat((-pitchRate - 0.12) * 4) * (0.4 + k) * (1 + rap);
     const bvx = fwd.x * sp, bvz = fwd.z * sp;
     if (boat.sink > 0.4) return;
 

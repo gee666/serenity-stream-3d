@@ -4,6 +4,8 @@
 import { h } from '../screens/dom.js';
 import { t } from '../i18n/index.js';
 import { icons, lotus, weatherIcons } from './icons.js';
+import { createIntentions } from './intentions.js';
+import { createRiverHud } from './riverHud.js';
 
 const STILLNESS_SECONDS = 6.5;
 const COMBO_SECONDS = 5;
@@ -16,10 +18,11 @@ export function createHud(ui) {
 
   const scoreNum = h('div.hud-score-num', { text: '0' });
   const scoreCap = h('div.hud-cap', { i18n: 'grace' });
+  const scoreDelta = h('span.hud-delta', { 'aria-hidden': 'true' });
   const comboTxt = h('span.hud-combo-x');
   const comboRing = svgRing(CRING, 9, 'hud-combo-ring');
   const combo = h('div.hud-combo', { 'aria-hidden': 'true' }, comboRing.el, comboTxt);
-  const scoreBox = h('div.hud-score', { role: 'status', 'aria-live': 'off' }, scoreNum, scoreCap, combo);
+  const scoreBox = h('div.hud-score', { role: 'status', 'aria-live': 'off' }, h('div.hud-score-row', null, scoreNum, scoreDelta), scoreCap, combo);
 
   // endless distance
   const distNum = h('div.hud-dist-num');
@@ -38,7 +41,9 @@ export function createHud(ui) {
   const gTrack = h('div.gt-track', null, h('div.gt-line'), gFill, gTick2, gTick3);
   const gRow = h('div.gt-row', null, gTrack, h('div.gt-blooms', null, gBloom));
   const journey = h('div.hud-journey', null, jName, jTrack, gRow);
-  const centre = h('div.hud-tc', null, endless, journey);
+  const river = createRiverHud(ui);
+  const intentions = createIntentions(ui);
+  const centre = h('div.hud-tc', null, endless, journey, river.wisps, river.swift);
 
   // lotus meter
   const ring = svgRing(RING, 27, 'meter-ring');
@@ -67,12 +72,15 @@ export function createHud(ui) {
 
   const camLabel = h('div.hud-camlabel', { 'aria-live': 'polite' });
 
-  const el = h('div.ss-hud', null, h('div.hud-tl', null, scoreBox), centre, right, cond, gustL, gustR, camLabel);
+  const el = h('div.ss-hud', null, h('div.hud-tl', null, scoreBox, intentions.el), centre, right, cond, gustL, gustR, camLabel,
+    river.reach, intentions.ceremony);
 
   // ---------------- state cache ----------------
   const c = {};
   let camTimer = 0;
   let passedBest = false;
+  // grace display: counts up towards the sim value; gains and losses show as a small chip
+  let shown = 0, deltaSum = 0, deltaT = 0, deltaSign = 0, lastScore = 0, pulseT = 0, lastCombo = 1, groupT = 0;
   const touch = () => ui.touch;
 
   function set(key, v) { if (c[key] === v) return false; c[key] = v; return true; }
@@ -81,6 +89,14 @@ export function createHud(ui) {
   function reset() {
     for (const k in c) delete c[k];
     passedBest = false;
+    shown = lastScore = Math.max(0, sim.score);
+    deltaSum = deltaT = deltaSign = pulseT = 0;
+    lastCombo = 1;
+    scoreDelta.className = 'hud-delta';
+    scoreBox.classList.remove('pulse');
+    combo.classList.remove('pop', 'ebb', 'lost', 'max');
+    river.reset();
+    intentions.reset();
     const isJourney = ctx.app.run.mode === 'journey' && !ctx.app.attract;
     endless.hidden = isJourney;
     journey.hidden = !isJourney;
@@ -95,6 +111,8 @@ export function createHud(ui) {
   function relabel() {
     for (const k of ['dist', 'best', 'cond', 'capA', 'combo', 'meterAria']) delete c[k];
     if (sim.level) jName.textContent = t('journey № {number}', { number: sim.level.number });
+    river.relabel();
+    intentions.relabel();
   }
 
   function onPassBest() { passedBest = true; }
@@ -108,20 +126,53 @@ export function createHud(ui) {
   function update(dtRaw) {
     if (camTimer > 0) { camTimer -= dtRaw; if (camTimer <= 0) camLabel.classList.remove('on'); }
 
-    // grace
-    const score = Math.max(0, Math.floor(sim.score));
+    // grace: count up to gains, follow losses directly
+    const raw = Math.max(0, sim.score);
+    const step = raw - lastScore;
+    lastScore = raw;
+    if (step > 0.5) {
+      // a gift: gains within 0.7 s of the first one share a chip, later ones start a new one
+      if (deltaSign <= 0 || groupT > 0.7) { deltaSum = 0; groupT = 0; }
+      deltaSign = 1; deltaSum += step; deltaT = 1.6; pulseT = 0.4;
+      showDelta();
+      scoreBox.classList.remove('pulse'); void scoreBox.offsetWidth; scoreBox.classList.add('pulse');
+    } else if (step < -0.001 && !(deltaSign > 0 && deltaT > 0.9)) {
+      // a drain (bank, whirlpool); a fresh gain stays readable first
+      if (deltaSign > 0) deltaSum = 0;
+      deltaSign = -1; deltaSum += -step; deltaT = 1.1;
+      showDelta();
+    }
+    groupT += dtRaw;
+    if (deltaT > 0 && (deltaT -= dtRaw) <= 0) { scoreDelta.classList.remove('on'); deltaSum = 0; deltaSign = 0; }
+    if (pulseT > 0 && (pulseT -= dtRaw) <= 0) scoreBox.classList.remove('pulse');
+    if (raw > shown) shown = Math.min(raw, shown + Math.max((raw - shown) * Math.min(1, dtRaw * 6), dtRaw * 40));
+    else shown = raw;
+    const score = Math.floor(shown);
     if (set('score', score)) scoreNum.textContent = String(score);
     cls(scoreBox, 'is-scraping', !!sim.boat.scraping, 'scr');
-    cls(scoreBox, 'is-low', score < 25, 'low');
+    cls(scoreBox, 'is-low', Math.floor(raw) < 25, 'low');
 
-    // combo with its 5 s timer
+    // combo with its 5 s timer: pops when it climbs, ebbs in the last 1.5 s, drops when lost
     const cb = sim.combo;
+    if (cb !== lastCombo) {
+      if (cb > lastCombo && cb > 1) {
+        combo.classList.remove('pop', 'lost'); void combo.offsetWidth; combo.classList.add('pop');
+      } else if (cb <= 1 && lastCombo > 1) {
+        combo.classList.remove('pop'); combo.classList.add('lost');
+      }
+      combo.style.setProperty('--lv', String(Math.max(0, Math.min(1, (cb - 1) / 7))));
+      combo.classList.toggle('max', cb >= 8);
+      lastCombo = cb;
+    }
     cls(combo, 'on', cb > 1, 'comboOn');
     if (cb > 1) {
-      if (set('combo', cb)) comboTxt.textContent = `× ${cb}`;
+      if (set('combo', cb)) { comboTxt.textContent = `× ${cb}`; combo.classList.remove('lost'); }
       const q = Math.round((sim.comboTimer / COMBO_SECONDS) * 60);
       if (set('comboT', q)) comboRing.arc(q / 60);
+      cls(combo, 'ebb', sim.comboTimer < 1.5, 'ebb');
     }
+    river.update(dtRaw);
+    intentions.update(dtRaw);
 
     // endless: distance and best
     if (!endless.hidden) {
@@ -188,7 +239,14 @@ export function createHud(ui) {
     }
   }
 
-  return { el, reset, update, relabel, onPassBest, showCamera };
+  function showDelta() {
+    const n = Math.max(1, Math.round(deltaSum));
+    scoreDelta.textContent = deltaSign > 0 ? `+${n}` : `\u2212${n}`;
+    scoreDelta.classList.toggle('loss', deltaSign < 0);
+    scoreDelta.classList.add('on');
+  }
+
+  return { el, reset, update, relabel, onPassBest, showCamera, intentions };
 }
 
 export const CAMERA_NAMES = {

@@ -4,7 +4,8 @@ import { buildWingAtlas, SPECIES, TILE_SPAN, FORE_TOP, HIND_TOP } from './wingAt
 import { SlotPool, hash1, wrapAngle, simColorToLinear } from './common.js';
 import { SHAPE } from './glow.js';
 
-const MAX = 64;
+const MAX = 76;
+const MOTHS_PER_LAMP = 4, MAX_LAMPS = 3;
 const SPARKS = 22; // trail sparkles per golden butterfly
 
 const { MONARCH, MORPHO, SWALLOWTAIL, PIERIS, PEACOCK } = SPECIES;
@@ -371,8 +372,49 @@ export function createButterflies(ctx, shared) {
     else { s.body[0] = 0.018 + s.col[0] * 0.03; s.body[1] = 0.016 + s.col[1] * 0.03; s.body[2] = 0.018 + s.col[2] * 0.03; }
   }
 
+  // Moths: pale little fliers circling the lanterns at night (boat lantern + nearest floating ones).
+  const lampPos = new THREE.Vector3();
+  const lamps = new Float32Array(MAX_LAMPS * 3);
+  function addMoths(n, ft) {
+    const vis = Math.max(0, Math.min(1, (env.night - 0.35) * 3)) * (1 - Math.min(1, env.weather.rain * 1.5));
+    if (vis <= 0.01) return n;
+    let nl = 0;
+    const lantern = ctx.mods?.boat?.lantern;
+    if (lantern) { lantern.getWorldPosition(lampPos); lamps[0] = lampPos.x; lamps[1] = lampPos.y; lamps[2] = lampPos.z; nl = 1; }
+    const bx = ctx.boat.position.x, bz = ctx.boat.position.z;
+    const fl = sim.polish.lanterns;
+    for (let i = 0; fl && i < fl.length && nl < MAX_LAMPS; i++) {
+      const x = coords.wx(fl[i].x), z = coords.wz(fl[i].d);
+      if (Math.abs(z - bz) > 35 || Math.abs(x - bx) > 30) continue;
+      lamps[nl * 3] = x; lamps[nl * 3 + 1] = 0.35; lamps[nl * 3 + 2] = z; nl++;
+    }
+    const count = Math.round(MOTHS_PER_LAMP * vis);
+    for (let li = 0; li < nl; li++) for (let k = 0; k < count && n < MAX; k++) {
+      const sd = hash1(li * 13.1 + k * 3.7);
+      const dir = k % 2 ? 1 : -1;
+      const a = ft * (1.6 + sd * 1.5) * dir + sd * 40;
+      const r = 0.18 + 0.22 * (0.5 + 0.5 * Math.sin(ft * (2.3 + sd) + sd * 9));
+      const x = lamps[li * 3] + Math.cos(a) * r + 0.05 * Math.sin(ft * 17 + sd * 30);
+      const y = lamps[li * 3 + 1] + 0.12 * Math.sin(ft * (3.1 + sd) + sd * 5) + 0.05 * Math.sin(ft * 13 + sd * 11);
+      const z = lamps[li * 3 + 2] + Math.sin(a) * r;
+      // fly along the circle (tangent direction)
+      const yaw = Math.atan2(-Math.sin(a) * dir, Math.cos(a) * dir);
+      eul.set(-0.3, yaw, 0.3 * Math.sin(ft * 7 + sd), 'YXZ'); q.setFromEuler(eul);
+      m4.compose(p3.set(x, y, z), q, s3.setScalar(0.09));
+      m4.toArray(wings.instanceMatrix.array, n * 16);
+      const ph = ft * 2 * Math.PI * 11 + sd * 6;
+      W[n * 4] = 0.5 + 0.9 * Math.cos(ph); W[n * 4 + 1] = 0.45 + 0.85 * Math.cos(ph - 0.35); W[n * 4 + 2] = 0.15 * Math.sin(ph); W[n * 4 + 3] = 0.2 * Math.sin(ph);
+      I[n * 4] = PIERIS; I[n * 4 + 1] = 0; I[n * 4 + 2] = 0; I[n * 4 + 3] = sd;
+      Cc[n * 3] = 0.5; Cc[n * 3 + 1] = 0.44; Cc[n * 3 + 2] = 0.34;
+      BC[n * 3] = 0.12; BC[n * 3 + 1] = 0.1; BC[n * 3 + 2] = 0.07;
+      n++;
+    }
+    return n;
+  }
+
   function update(frame) {
     const wdt = frame.wdt, dt = frame.dt;
+    const cam = frame.camera.position;
     const kTurn = 1 - Math.exp(-5 * wdt), kBank = 1 - Math.exp(-4 * wdt), kGlide = 1 - Math.exp(-6 * wdt);
     const kReach = 1 - Math.exp(-5 * dt);
     const ft = shared.uFT.value;
@@ -413,7 +455,10 @@ export function createButterflies(ctx, shared) {
       const sweep = fl * (0.2 * sn + 0.07 * Math.sin(2 * ph)) * (1 + 0.6 * s.hover);
       const flex = fl * 0.3 * sn;
       const size = f.size * (f.zen ? 1.3 : 1);
-      const scale = size * S * 0.5;
+      // a touch larger far away so the silhouette still reads at 30 m
+      const cdx = coords.wx(f.x) - cam.x, cdz = coords.wz(f.d) - cam.z;
+      const far = Math.min(1, Math.max(0, (Math.sqrt(cdx * cdx + cdz * cdz) - 10) / 25));
+      const scale = size * S * 0.5 * (1 + 0.45 * far * far * (3 - 2 * far));
       const bob = -fl * 0.028 * (size / 11) * Math.cos(ph - 0.5);
       let pitch = 0.22 + fl * 0.2 * Math.sin(ph + 0.5) - g * 0.12 + s.hover * 0.15;
       const yaw = Math.PI - f.rotation;
@@ -437,7 +482,7 @@ export function createButterflies(ctx, shared) {
 
       // golden prize: halo + drifting sparkle trail
       if (f.zen) {
-        const nb = 0.22 + 0.65 * env.night + 0.3 * env.dusk;
+        const nb = 0.42 + 0.55 * env.night + 0.3 * env.dusk;
         const pulse = 0.85 + 0.15 * Math.sin(ft * 2.6 + s.seed * 6.283);
         sprites.push(x, y + 0.02, z, 1.1 * pulse, 0.5 * nb, 0.3 * nb, 0.07 * nb, SHAPE.GLOW);
         sprites.push(x, y + 0.02, z, 0.45, 0.9 * nb, 0.6 * nb, 0.18 * nb, SHAPE.GLOW);
@@ -471,6 +516,7 @@ export function createButterflies(ctx, shared) {
       }
     }
     pool.endFrame();
+    n = addMoths(n, ft);
     wings.count = n; bodies.count = n;
     wings.instanceMatrix.needsUpdate = true;
     aWing.needsUpdate = true; aInfo.needsUpdate = true; aCol.needsUpdate = true;

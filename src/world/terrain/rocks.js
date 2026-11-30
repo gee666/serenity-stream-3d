@@ -94,8 +94,7 @@ export function makePebbleGeometry(seed) {
  * Driftwood log along local X, length 1 (from -0.5 to 0.5), radius ~0.055,
  * tapered, bark ridges, one broken end, two branch stubs. Bleached grey-brown.
  */
-export function makeLogGeometry(seed) {
-  const RS = 20, LS = 28;
+export function makeLogGeometry(seed, RS = 20, LS = 28) {
   const verts = [], cols = [], idx = [];
   const rnd = (i) => hash11(seed * 4099 + i);
   const bend = (t) => [Math.sin(t * 2.6 + rnd(1) * 6) * 0.03, Math.sin(t * 3.7 + rnd(2) * 6) * 0.025];
@@ -169,6 +168,78 @@ export function makeLogGeometry(seed) {
       }
     }
     for (let a = 0; a < SR; a++) idx.push(base + a, base + SR + 1 + a, base + a + 1, base + a + 1, base + SR + 1 + a, base + SR + 2 + a);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  return g;
+}
+
+/**
+ * Dressed stone block for walls and steps: unit box (-0.5..0.5) with rounded,
+ * slightly irregular faces. ~48 triangles.
+ */
+export function makeBlockGeometry(seed) {
+  // faces keep their own vertices (crisp edges); the displacement depends on position only, so no cracks
+  const g = new THREE.BoxGeometry(1, 1, 1, 2, 2, 2);
+  g.deleteAttribute('uv');
+  const pos = g.attributes.position;
+  const col = new Float32Array(pos.count * 3);
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    // pull the corners in (worn edges), bulge the face centres a little
+    const corner = (Math.abs(v.x) > 0.4 ? 1 : 0) + (Math.abs(v.y) > 0.4 ? 1 : 0) + (Math.abs(v.z) > 0.4 ? 1 : 0);
+    const k = corner === 3 ? 0.9 : corner === 2 ? 0.97 : 1.015;
+    const n = fbm3(v.x * 2.1 + seed, v.y * 2.1, v.z * 2.1, seed, 2);
+    v.multiplyScalar(k * (0.96 + (n - 0.5) * 0.1));
+    pos.setXYZ(i, v.x, v.y, v.z);
+    const b = 0.85 + (n - 0.5) * 0.4;
+    col[i * 3] = 0.24 * b; col[i * 3 + 1] = 0.225 * b; col[i * 3 + 2] = 0.2 * b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  return g;
+}
+
+/**
+ * Exposed roots washed out of a bank: a few tapering, bending tubes that leave
+ * a common crown at the origin and dive down and outwards along local +X
+ * (towards the water). Unit size (about 1 m reach).
+ */
+export function makeRootGeometry(seed) {
+  const verts = [], cols = [], idx = [];
+  const rnd = (i) => hash11(seed * 6151 + i);
+  const RS = 5, LS = 7;
+  const nRoots = 5;
+  for (let r = 0; r < nRoots; r++) {
+    const spread = (r / (nRoots - 1) - 0.5) * 1.6 + (rnd(r) - 0.5) * 0.3;
+    const reach = 0.7 + rnd(10 + r) * 0.5, drop = 0.35 + rnd(20 + r) * 0.35;
+    const r0 = 0.05 + rnd(30 + r) * 0.03;
+    const base = verts.length / 3;
+    for (let l = 0; l <= LS; l++) {
+      const t = l / LS;
+      // path: out along spread direction, arching then diving
+      const dx = Math.cos(spread) * reach * t, dz = Math.sin(spread) * reach * t;
+      const y = 0.08 * Math.sin(t * 3.1) - drop * t * t + Math.sin(t * 7 + r) * 0.02;
+      const rad = r0 * (1 - 0.8 * t) + 0.006;
+      for (let a = 0; a <= RS; a++) {
+        const ang = (a / RS) * Math.PI * 2;
+        const ca = Math.cos(ang), sa = Math.sin(ang);
+        // ring in the plane perpendicular to the (roughly horizontal) direction
+        verts.push(dx - Math.sin(spread) * ca * rad, y + sa * rad, dz + Math.cos(spread) * ca * rad);
+        const bark = 0.75 + 0.35 * vnoise3(ca, sa, t * 9 + r, 3);
+        cols.push(0.13 * bark, 0.095 * bark, 0.07 * bark);
+      }
+      if (l > 0) {
+        const p = base + (l - 1) * (RS + 1), c = base + l * (RS + 1);
+        for (let a = 0; a < RS; a++) idx.push(p + a, c + a, p + a + 1, p + a + 1, c + a, c + a + 1);
+      }
+    }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));

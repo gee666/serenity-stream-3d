@@ -29,6 +29,7 @@ const SETS = {
     ['right stick', 'look around'],
     ['Y', 'change view'],
     ['Start', 'pause'],
+    ['d-pad  ·  A  ·  B', 'menus · move, choose, back'],
   ],
 };
 export const HELP_MODES = ['keyboard', 'touch', 'gamepad'];

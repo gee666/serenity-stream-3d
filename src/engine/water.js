@@ -27,10 +27,18 @@ const NW = WAVE_DEFS.length;
 const GEO_WAVES = 3; // waves that move vertices; the rest only bend light
 const STEEP = 0.72;
 const MAX_WHIRLS = 3;
+const MAX_RAPIDS = 2;
+/** Swift water ramps in over 140 sim units at each end (matches sim/extras.js Rapid.at). */
+const RAPID_RAMP = 140 * S;
+/** Whirlpool funnel: Lorentzian core (depth, radius / R) plus a wide shallow bowl. */
+const WH_D1 = 0.72, WH_A = 0.3, WH_D2 = 0.16, WH_B = 1.6;
 const WAVES = WAVE_DEFS.map((w) => {
   const k = (Math.PI * 2) / w.len;
   return { dx: Math.sin(w.ang * DEG), dz: -Math.cos(w.ang * DEG), k, omega: Math.sqrt(G * k), rel: w.amp, amp: 0 };
 });
+
+/** Soft ceiling of the sun/moon highlight (HDR): bright enough to bloom, never a blown-out blob. */
+const SPEC_MAX = 7;
 
 const uniformsDebug = () => typeof location !== 'undefined' && /[?&]wdebug=/.test(location.search);
 
@@ -108,6 +116,7 @@ uniform vec4 uWaves[${NW}];     // dir.x, dir.z, k, omega
 uniform float uWaveAmp[${NW}];
 uniform float uWaterTime;
 uniform vec4 uWhirl[${MAX_WHIRLS}];     // x, z, radius, spin angle
+uniform vec4 uRapid[${MAX_RAPIDS}];     // z upstream end, z downstream end, 1/ramp, strength
 float shoreMask(float sd){ return .28 + .72 * smoothstep(0., 3.5, -sd); }
 float whirlFunnel(vec2 xz, out vec2 grad){
   float y = 0.; grad = vec2(0.);
@@ -116,12 +125,42 @@ float whirlFunnel(vec2 xz, out vec2 grad){
     if (R <= 0.) continue;
     vec2 d = xz - uWhirl[i].xy;
     float r2 = dot(d, d);
-    float a = R * .42, b = R * 1.45;
-    float e1 = .62 * exp(-r2 / (a * a)), e2 = .2 * exp(-r2 / (b * b));
-    y -= e1 + e2;
-    grad += d * (2. * e1 / (a * a) + 2. * e2 / (b * b));
+    if (r2 > 30. * R * R) continue;
+    float a = R * ${WH_A.toFixed(3)}, b = R * ${WH_B.toFixed(3)};
+    float l = 1. / (1. + r2 / (a * a));
+    float e2 = ${WH_D2.toFixed(3)} * exp(-r2 / (b * b));
+    y -= ${WH_D1.toFixed(3)} * l + e2;
+    grad += d * (2. * ${WH_D1.toFixed(3)} * l * l / (a * a) + 2. * e2 / (b * b));
   }
   return y;
+}
+/** 0..1 swift-water strength at world Z. */
+float rapidAt(float z){
+  float v = 0.;
+  for (int i = 0; i < ${MAX_RAPIDS}; i++) {
+    vec4 r = uRapid[i];
+    if (r.w <= 0.) continue;
+    float u = clamp(min(r.x - z, z - r.y) * r.z, 0., 1.);
+    v = max(v, u * u * (3. - 2. * u) * r.w);
+  }
+  return v;
+}
+/** Standing waves (fixed in the world) and racing chop of swift water. k = strength. */
+float rapidWaves(vec2 p, float t, float k, out vec2 g){
+  g = vec2(0.);
+  if (k <= 0.) return 0.;
+  float wa = .31 * p.x + 1.3;
+  float ph1 = 1.05 * p.y + .8 * sin(wa);
+  float br = (.72 + .28 * sin(.7 * t + .2 * p.x)) * (.55 + .45 * sin(.23 * p.y + .41 * p.x + 1.1));
+  float c1 = .16 * br * cos(ph1);
+  float ph2 = 2.3 * p.y - .85 * p.x + 5.6 * t;
+  float ph3 = 2.9 * p.y + .95 * p.x + 7.1 * t;
+  float ph4 = 1.7 * p.y + 1.6 * p.x + 3.3 * t;
+  float h = .16 * br * sin(ph1) + .07 * sin(ph2) + .05 * sin(ph3) + .045 * sin(ph4);
+  g = vec2(c1 * .8 * .31 * cos(wa), c1 * 1.05)
+    + .07 * cos(ph2) * vec2(-.85, 2.3) + .05 * cos(ph3) * vec2(.95, 2.9) + .045 * cos(ph4) * vec2(1.6, 1.7);
+  g *= k;
+  return h * k;
 }
 `;
 
@@ -157,6 +196,8 @@ void main(){
   p.y += texture2D(tRipple, ruv).r * re.x * re.y * lod;
   vec2 wg;
   p.y += whirlFunnel(base, wg);
+  float rk = rapidAt(base.y) * m;
+  p.y += rapidWaves(base, uWaterTime, rk, wg);
   vBase = base; vWorld = p; vCrest = crest;
   vec4 mvPosition = viewMatrix * vec4(p, 1.);
   vViewZ = -mvPosition.z;
@@ -212,8 +253,14 @@ void main(){
   float dfade = 1. / (1. + dist * .028);
   grad *= mix(.35, 1., dfade);
 
+  // swift water: standing waves, faster flow, more chop
+  float rap = rapidAt(vBase.y) * (.35 + .65 * smoothstep(0., 3., -sd));
+  vec2 rgrad;
+  float rh = rapidWaves(vBase, t, rap * sm, rgrad);
+  grad += rgrad * mix(.5, 1., dfade);
+
   vec2 flowDir = riverTangent(vBase.y);
-  float fs = uFlowSpeed * (.3 + .7 * smoothstep(0., 4., -sd));
+  float fs = uFlowSpeed * (.3 + .7 * smoothstep(0., 4., -sd)) * (1. + 1.7 * rap);
   const float CYC = 3.4;
   float nz = texture2D(uNoise, vBase * .017).r;
   float ph0 = fract(t / CYC + nz * 1.7), ph1 = fract(ph0 + .5);
@@ -225,7 +272,7 @@ void main(){
   vec4 d2 = texture2D(tDetail, (vBase - uWindOffset) * .061 + .23);
   vec4 d3 = texture2D(tDetail, (vBase - uWindOffset * 1.7).yx * .236 + .61);
   vec2 dgrad = (d0.rg - .5) * 1.1 + (d1.rg - .5) * .75 + (d2.rg - .5) * 1.3 + (d3.gr - .5) * .9;
-  float chop = uChop * (.55 + .45 * sm);
+  float chop = uChop * (.55 + .45 * sm) + rap * .3;
   grad += dgrad * chop * mix(.22, 1., dfade);
   float micro = (d1.b - .5) + (d3.b - .5);
 
@@ -292,12 +339,19 @@ void main(){
   /* ---------------- sun / moon glitter ---------------- */
   vec3 H = normalize(L + V);
   float nh = max(dot(N, H), 0.);
-  float shin = mix(900., 180., clamp(chop * 6. + uRain, 0., 1.));
+  float shin = mix(900., 180., clamp((chop - rap * .3) * 6. + uRain + rap * .5, 0., 1.));
   float spec = pow(nh, shin) * (shin + 8.) / 25.;
+  // broken swift water: the sun path shatters into sparkles instead of a sheet
+  spec *= mix(1., smoothstep(.5, .95, micro + .55) * 2.2, rap);
   // Sub-pixel sparkle: jitter the normal with the micro height so far water glitters.
   float glint = pow(max(dot(normalize(N + vec3(micro * .16, 0., micro * .13)), H), 0.), shin * .35);
   spec += glint * smoothstep(.55, .95, micro + .62) * 2.2 * uGlitter;
+  // Contact zones (rocks, banks, hull) have steep sim ripples: keep their glints sane.
+  spec *= mix(.25, 1., smoothstep(.0, .35, thick0 * dist / zs));
   vec3 specCol = uLightColor * spec * (.25 + .75 * fres) * lightUp;
+  // Soft ceiling: a sun path that glitters without one pixel feeding the whole bloom.
+  float smax = max(max(specCol.r, specCol.g), specCol.b);
+  specCol *= ${SPEC_MAX.toFixed(1)} / (${SPEC_MAX.toFixed(1)} + smax);
 
   // Light scattering through thin crests facing away from the light.
   float sss = pow(max(dot(V, -L) * .5 + .5, 0.), 3.) * clamp(hgt / max(uAmpTotal, .02) * .5 + .5, 0., 1.) * clamp(uAmpTotal * 4., 0., 1.);
@@ -307,22 +361,65 @@ void main(){
   vec2 fuv0 = a0 * .31, fuv1 = a1 * .31;
   float fnoise = (texture2D(tDetail, fuv0).a * w0 + texture2D(tDetail, fuv1).a * w1) * .6
                + (texture2D(uNoise, a0 * .9).b * w0 + texture2D(uNoise, a1 * .9).b * w1) * .4;
-  float contact = (1. - smoothstep(.0, .22, thick0 * dist / zs)) * step(.0005, thick0);
+  float contact = (1. - smoothstep(.0, .22 + .55 * rap, thick0 * dist / zs)) * step(.0005, thick0);
   float lap = smoothstep(-1.5, -.05, sd) * smoothstep(.4, .0, sd) * (.5 + .5 * sin(sd * 4.2 + t * 1.3 + nz * 9.));
   float crestF = smoothstep(.55, 1.0, hgt / max(uAmpTotal, .02)) * uCrestFoam;
-  float wf = 0.;
+  /* whirlpools: log-spiral foam filaments, fine suction lines, a dark eye */
+  float wf = 0., eye = 0.;
+  vec2 ex = dFdx(vBase), ey = dFdy(vBase);
   for (int i = 0; i < ${MAX_WHIRLS}; i++) {
     float Rw = uWhirl[i].z;
     if (Rw <= 0.) continue;
     vec2 dv = vBase - uWhirl[i].xy;
-    float r = length(dv) / Rw;
-    float ang = atan(dv.y, dv.x) + uWhirl[i].w + log(r + .04) * 2.6;
-    float arms = smoothstep(.2, .95, sin(ang * 3.) * .5 + .5);
-    wf += arms * smoothstep(2.6, .25, r) * smoothstep(.02, .2, r) * .95 + smoothstep(.5, .0, r) * .2;
+    float rr = max(dot(dv, dv), 1e-6);
+    float rl = sqrt(rr), r = rl / Rw;
+    if (r > 4.2) continue;
+    float spin = uWhirl[i].w;
+    float th = atan(dv.y, dv.x);
+    float lr = log(r + .05);
+    // analytic screen derivatives (atan jumps at the seam, its derivative does not)
+    vec2 dth = vec2(dv.x * ex.y - dv.y * ex.x, dv.x * ey.y - dv.y * ey.x) / rr;
+    vec2 dlr = vec2(dot(dv, ex), dot(dv, ey)) / (rl * Rw * (r + .05));
+    const float IT = .15915494;
+    // main filaments: 3 noise tiles around, wound inwards as the spiral turns
+    vec2 uA = vec2((th + spin + lr * 1.7) * 3. * IT, lr * .42 - spin * .03);
+    vec2 gA = vec2((dth.x + dlr.x * 1.7) * 3. * IT, dlr.x * .42), hA = vec2((dth.y + dlr.y * 1.7) * 3. * IT, dlr.y * .42);
+    float fA = textureGrad(uNoise, uA, gA, hA).a;
+    vec2 uB = vec2((th + spin * 1.25 + lr * 2.5) * 5. * IT + .37, lr * .9 - spin * .05);
+    vec2 gB = vec2((dth.x + dlr.x * 2.5) * 5. * IT, dlr.x * .9), hB = vec2((dth.y + dlr.y * 2.5) * 5. * IT, dlr.y * .9);
+    float fB = textureGrad(uNoise, uB, gB, hB).a;
+    float body = smoothstep(2.9, .9, r) * smoothstep(.12, .42, r);
+    float fil = smoothstep(.6, .88, fA) * .72 + smoothstep(.66, .92, fB) * .42;
+    // outer suction lines: thin, tighter, faint, reaching far so it reads from a distance
+    vec2 uC = vec2((th + spin * .8 + lr * 5.2) * 7. * IT + .71, lr * 1.6);
+    vec2 gC = vec2((dth.x + dlr.x * 5.2) * 7. * IT, dlr.x * 1.6), hC = vec2((dth.y + dlr.y * 5.2) * 7. * IT, dlr.y * 1.6);
+    float fC = textureGrad(uNoise, uC, gC, hC).a;
+    float lines = smoothstep(.72, .94, fC) * smoothstep(4.1, 2.2, r) * smoothstep(.8, 1.5, r) * .4;
+    // churned lip where the surface drops into the funnel
+    float lip = smoothstep(.25, .0, abs(r - .66)) * (.3 + .7 * fA) * .55;
+    wf += fil * body + lines + lip;
+    eye = max(eye, smoothstep(.62, .05, r));
   }
-  float foamIn = contact * .3 + lap * .2 + crestF * .8 + simFoam * 1.1 + wf;
+  // whitecaps sit on the standing crests in patches (stationary noise), not in a lattice
+  float rcap = smoothstep(.17, .32, rh / max(rap * sm, .05)) * rap * smoothstep(.38, .72, texture2D(uNoise, vBase * .045 + .61).g);
+  float rstreak = 0.;
+  if (rap > .01) {
+    // foam streaks running with the current; whitecaps on the standing crests
+    vec2 pd = vec2(-flowDir.y, flowDir.x);
+    float al = dot(vBase, flowDir) - t * fs, la = dot(vBase, pd);
+    float s1 = texture2D(uNoise, vec2(la * .21, al * .016)).r;
+    float s2 = texture2D(uNoise, vec2(la * .57 + .3, al * .047 + .5)).g;
+    float lace = texture2D(uNoise, vec2(la * 1.4 + .13, al * .3)).b;
+    rstreak = smoothstep(.6, .84, s1 * .62 + s2 * .5) * (.45 + 1.1 * lace * dfade + .55 * (1. - dfade));
+    rstreak = mix(rstreak, .3, 1. - dfade) * rap;
+  }
+  float foamIn = contact * (.3 + .45 * rap) + lap * .2 + crestF * .8 + simFoam * 1.1 + wf + rstreak * .7 + rcap * .6;
   float foam = smoothstep(.42, .78, foamIn * (.55 + fnoise) + fnoise * .25 * min(foamIn * 4., 1.));
   vec3 foamCol = uFoamColor * (uAmbient + sunRad * (.15 + .85 * max(L.y, 0.)));
+  // aerated swift water is milky; the eye of a whirlpool is a dark throat
+  col = mix(col, foamCol * .7, rap * .1 * mix(1., .55, uNight));
+  col *= 1. - .72 * eye;
+  foam *= 1. - .85 * eye;
   col = mix(col, foamCol * mix(1., .5, uNight), foam * mix(.9, .7, uNight));
 
   // Soft waterline against banks, rocks and the hull.
@@ -362,6 +459,7 @@ export function createWater({ renderer, scene, camera, quality, env, pipeline })
     uWaveAmp: { value: new Float32Array(NW) },
     uWaterTime: { value: 0 },
     uWhirl: { value: Array.from({ length: MAX_WHIRLS }, () => new THREE.Vector4()) },
+    uRapid: { value: Array.from({ length: MAX_RAPIDS }, () => new THREE.Vector4()) },
     uGridOrigin: { value: new THREE.Vector2() }, uGeoFade: { value: INNER },
     tRipple: { value: null }, uRipple: { value: new THREE.Vector4(0, 0, 1 / ripples.extent, ripples.texel) },
     tScene: { value: null }, tDepth: { value: null }, tReflect: { value: reflTarget.texture },
@@ -394,15 +492,59 @@ export function createWater({ renderer, scene, camera, quality, env, pipeline })
   const focus2 = new THREE.Vector2();
   const tmpT = new THREE.Vector2();
   const whirls = []; // {x, z, r, a} world metres, set each frame by the engine
+  // Swift water in world Z: {z0 (upstream), z1 (downstream), on}. Filled from the bound sim.
+  const rapids = Array.from({ length: MAX_RAPIDS }, () => ({ z0: 0, z1: 0, on: false }));
+  let simRef = null, rapidHere = 0;
 
   const shoreMask = (sd) => 0.28 + 0.72 * smoothstep(0, 3.5, -sd);
   function whirlFunnel(x, z) {
     let y = 0;
-    for (const w of whirls) {
-      const r2 = (x - w.x) ** 2 + (z - w.z) ** 2, a = w.r * 0.42, b = w.r * 1.45;
-      y -= 0.62 * Math.exp(-r2 / (a * a)) + 0.2 * Math.exp(-r2 / (b * b));
+    for (let i = 0; i < whirls.length; i++) {
+      const w = whirls[i];
+      const r2 = (x - w.x) ** 2 + (z - w.z) ** 2, R2 = w.r * w.r;
+      if (r2 > 30 * R2) continue;
+      const a2 = R2 * WH_A * WH_A, b2 = R2 * WH_B * WH_B;
+      y -= WH_D1 / (1 + r2 / a2) + WH_D2 * Math.exp(-r2 / b2);
     }
     return y;
+  }
+  function rapidAt(z) {
+    let v = 0;
+    for (let i = 0; i < MAX_RAPIDS; i++) {
+      const r = rapids[i];
+      if (!r.on) continue;
+      const u = saturate(Math.min(r.z0 - z, z - r.z1) / RAPID_RAMP);
+      v = Math.max(v, u * u * (3 - 2 * u));
+    }
+    return v;
+  }
+  /** CPU mirror of rapidWaves() in the shader. */
+  function rapidWaves(x, z, k) {
+    if (k <= 0) return 0;
+    const t = time;
+    const br = (0.72 + 0.28 * Math.sin(0.7 * t + 0.2 * x)) * (0.55 + 0.45 * Math.sin(0.23 * z + 0.41 * x + 1.1));
+    return k * (0.16 * br * Math.sin(1.05 * z + 0.8 * Math.sin(0.31 * x + 1.3))
+      + 0.07 * Math.sin(2.3 * z - 0.85 * x + 5.6 * t)
+      + 0.05 * Math.sin(2.9 * z + 0.95 * x + 7.1 * t)
+      + 0.045 * Math.sin(1.7 * z + 1.6 * x + 3.3 * t));
+  }
+  function syncRapids(focusZ) {
+    let n = 0;
+    const list = simRef?.extras?.rapids;
+    if (list) {
+      for (let i = 0; i < list.length && n < MAX_RAPIDS; i++) {
+        const r = list[i];
+        const z0 = -r.d0 * S, z1 = -r.d1 * S; // coords.wz: world Z = -d * S
+        if (z1 > focusZ + 120 || z0 < focusZ - 1400) continue;
+        const s = rapids[n++];
+        s.z0 = z0; s.z1 = z1; s.on = true;
+      }
+    }
+    for (let i = n; i < MAX_RAPIDS; i++) rapids[i].on = false;
+    for (let i = 0; i < MAX_RAPIDS; i++) {
+      const r = rapids[i];
+      uniforms.uRapid.value[i].set(r.z0, r.z1, 1 / RAPID_RAMP, r.on ? 1 : 0);
+    }
   }
 
   /* ---------- planar reflection (after three.js Reflector) ---------- */
@@ -454,7 +596,15 @@ export function createWater({ renderer, scene, camera, quality, env, pipeline })
     get time() { return time; },
     /** Whirlpools in world metres; the engine fills this from the sim each frame. */
     whirls,
-    /** Surface height (m) at a world position: waves + whirlpool funnels (no ripples). */
+    /** Swift water in world Z ({z0, z1, on}), synced from the sim each frame (see bindSim). */
+    rapids,
+    /** 0..1 swift-water strength at a world Z. */
+    rapidAt,
+    /** Swift-water strength at the focus (the boat), eased. */
+    get rapid() { return rapidHere; },
+    /** Give the water read access to the sim (swift water). Safe to call more than once. */
+    bindSim(sim) { simRef = sim; },
+    /** Surface height (m) at a world position: waves + whirlpool funnels + swift water (no ripples). */
     heightAt(x, z) {
       const m = shoreMask(shoreDistance(x, z));
       let y = 0;
@@ -462,7 +612,8 @@ export function createWater({ renderer, scene, camera, quality, env, pipeline })
         const w = WAVES[i];
         y += w.amp * Math.sin(w.k * (w.dx * x + w.dz * z) - w.omega * time);
       }
-      return y * m + whirlFunnel(x, z);
+      const rk = rapidAt(z);
+      return y * m + whirlFunnel(x, z) + (rk > 0 ? rapidWaves(x, z, rk * m) : 0);
     },
     /** Surface normal at a world position (finite differences of heightAt). */
     normalAt(x, z, out = new THREE.Vector3()) {
@@ -473,7 +624,7 @@ export function createWater({ renderer, scene, camera, quality, env, pipeline })
     },
     /** Flow velocity (m/s) at a world position: out.x = world X, out.y = world Z. */
     flowAt(x, z, out = new THREE.Vector2()) {
-      const speed = uniforms.uFlowSpeed.value * (0.3 + 0.7 * smoothstep(0, 4, -shoreDistance(x, z)));
+      const speed = uniforms.uFlowSpeed.value * (0.3 + 0.7 * smoothstep(0, 4, -shoreDistance(x, z))) * (1 + 1.7 * rapidAt(z));
       return riverTangent(z, out).multiplyScalar(speed);
     },
     /** One-shot disturbance. radius m, height m (+/-, ~0.01..0.06), foam 0..1. */
@@ -538,8 +689,11 @@ export function createWater({ renderer, scene, camera, quality, env, pipeline })
         if (wh) uniforms.uWhirl.value[i].set(wh.x, wh.z, wh.r, wh.a); else uniforms.uWhirl.value[i].set(0, 0, 0, 0);
       }
 
+      syncRapids(focus.z);
+      rapidHere += (rapidAt(focus.z) - rapidHere) * damp(rapidAt(focus.z) > rapidHere ? 2.5 : 0.7, frame.dt);
+
       riverTangent(focus.z, tmpT);
-      flow.copy(tmpT).multiplyScalar(uniforms.uFlowSpeed.value);
+      flow.copy(tmpT).multiplyScalar(uniforms.uFlowSpeed.value * (1 + 1.7 * rapidAt(focus.z)));
       focus2.set(focus.x + forward.x * 9, focus.z + forward.z * 9);
       ripples.step(wdt, focus2, flow, w.rain);
     },

@@ -1,7 +1,7 @@
 // Petal and small-part sub tiles of the foliage atlas (painted in tile-local
 // pixels, 512 x 512). PETALS: 4 x 4 cells of 128 px, MISC: 2 x 2 cells of 256 px.
 // Every cell is painted with the organ's base at the bottom and tip at the top.
-import { rgb, mixc, scalec, drawLeaf } from './atlas.js';
+import { rgb, mixc, scalec, drawLeaf } from './paint.js';
 
 export const P = {
   ROUND: 0, LILY: 1, RAY: 2, IRIS_FALL: 3,

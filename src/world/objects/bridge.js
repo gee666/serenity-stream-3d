@@ -204,6 +204,10 @@ export function buildBridge(ctx, d) {
       prev = { s, y };
     } else prev = null;
   }
+  // Bell hanger under the crown at the river centre (s = 0): a beam between the ribs and a ring.
+  const hangY = ribY(0) - 0.13;
+  G.dark.push(box(0.16, 0.14, DECK_W - 0.36, 0, ribY(0) - 0.05, 0));
+  G.bronze.push(place(new THREE.TorusGeometry(0.045, 0.012, 6, 14), 0, hangY + 0.03, 0, 0, 0, 0));
   /* ---------- posts, giboshi, lanterns ---------- */
   const lampsLocal = [];
   const post = (s, side, main) => {
@@ -299,8 +303,14 @@ export function buildBridge(ctx, d) {
     geos.push(geo);
   }
   const lamps = lampsLocal.map((p) => p.applyMatrix4(mtx));
+  const bell = {
+    pos: new THREE.Vector3(0, hangY, 0).applyMatrix4(mtx),
+    /** Swing axis (across the river) and downstream direction, world. */
+    axis: new THREE.Vector3(A.x, 0, A.y).normalize(),
+    down: new THREE.Vector3(T.x, 0, T.y).normalize(),
+  };
   return {
-    group, lamps, sR, sL, W, Ytop,
+    group, lamps, bell, sR, sL, W, Ytop,
     dispose() { for (const g of geos) g.dispose(); },
   };
 }

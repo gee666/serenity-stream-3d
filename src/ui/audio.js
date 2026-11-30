@@ -9,10 +9,11 @@ import { settings } from './settings.js';
 import { prefetch, decodeAll, makeNoise, nightBuffer } from './audio/buffers.js';
 import { createWaterSynth } from './audio/water.js';
 import { chime, knock } from './audio/synth.js';
+import { createExtrasAudio, EXTRA_GAIN } from './audio/extrasAudio.js';
 
 // Relative levels (audio_service.dart: nature = 0.9 x music, scrape 0.7, swing 0.8).
 const LEVEL = { music: 0.8, nature: 0.78, night: 0.5, rain: 0.95, wind: 0.9, scrape: 0.6, water: 0.85 };
-const SHOT_GAIN = { swing: 0.8, catch: 0.9, zen: 0.95, lotus: 0.9, shield: 0.85, stillness: 0.95, death: 0.9 };
+const SHOT_GAIN = { swing: 0.8, catch: 0.9, zen: 0.95, lotus: 0.9, shield: 0.85, stillness: 0.95, death: 0.9, ...EXTRA_GAIN };
 // Major pentatonic steps for combo catches (semitones above the file's pitch).
 const COMBO_STEPS = [0, 2, 4, 7, 9, 12, 12, 12];
 const MAX_VOICES = 20;
@@ -34,6 +35,7 @@ export async function create(ctx) {
   let voices = 0, paused = app.state === 'paused', scrapeOn = false, lastCombo = 1;
   let lastPan = 0, lastPanTime = -1, waterSynth = null, unlocked = false;
   const flowTmp = new ctx.THREE.Vector2(), camRight = new ctx.THREE.Vector3();
+  const extras = createExtrasAudio({ ctx, addBuffer: (name, buf) => buffers.set(name, buf), play: (n, o) => play(n, o), panFor: (x, d) => panFor(x, d) });
 
   /* ---------------- unlock on the first gesture ---------------- */
   const GESTURES = ['pointerdown', 'pointerup', 'keydown', 'touchend', 'click'];
@@ -95,6 +97,7 @@ export async function create(ctx) {
     loops.night = { src: night, gain: gainNode(0, nightHP) };
     night.connect(loops.night.gain);
     night.start();
+    extras.build(ac, g);
   }
 
   function startLoop(name, buf, dest, initial = 0, rate = 1) {
@@ -131,7 +134,7 @@ export async function create(ctx) {
   /* ---------------- one-shots ---------------- */
   /**
    * @param {string} name asset name
-   * @param {{gain?: number, rate?: number, detune?: number, pan?: number, force?: boolean}} [o]
+   * @param {{gain?: number, rate?: number, detune?: number, pan?: number, delay?: number, force?: boolean}} [o]
    */
   function play(name, o = {}) {
     if (!ac || !g || ac.state !== 'running') return null;
@@ -148,7 +151,7 @@ export async function create(ctx) {
     src.connect(gn).connect(pan).connect(g.sfxBus);
     voices++;
     src.onended = () => { voices--; try { pan.disconnect(); } catch { /* gone */ } };
-    src.start();
+    src.start(o.delay ? ac.currentTime + o.delay : 0);
     return src;
   }
 
@@ -235,7 +238,7 @@ export async function create(ctx) {
     // weather loops: smoothed amounts (audio_service.dart: gain = amount)
     if (loops.rain) {
       set(loops.rain.gain.gain, LEVEL.rain * fade * Math.pow(w.rain, 0.8), 0.8);
-      set(g.rainLP.frequency, 2500 + 6000 * w.rain, 0.8);
+      set(g.rainLP.frequency, 2500 + 4500 * w.rain, 0.8); // tops out at 7 kHz: soft, never hissy
     }
     if (loops.wind) {
       const gust = env.wind.gust ?? 0, t = frame.time;
@@ -259,6 +262,7 @@ export async function create(ctx) {
         active: app.state === 'playing' || app.attract,
       });
     }
+    extras.update(frame.dt > 0 ? dt : 0, fade, attractS);
     if (loops.scrape && scrapeOn) set(loops.scrape.gain.gain, LEVEL.scrape * (0.6 + 0.4 * Math.min(1, boat.speed / 10)), 0.1);
   }
 
@@ -273,6 +277,7 @@ export async function create(ctx) {
     get loaded() { return [...buffers.keys()]; },
     dispose() {
       for (const off of offs) off();
+      extras.dispose();
       unsub();
       document.removeEventListener('visibilitychange', onVisibility);
       for (const e of GESTURES) window.removeEventListener(e, onGesture, { capture: true });

@@ -1,10 +1,10 @@
-// Pause: "Still Waters", the conditions, the last whisper, options and control help.
+// Pause: "Still Waters", the conditions, the intentions, the last whisper, options and help.
 import { h, button, journeyName } from './dom.js';
 import { t } from '../i18n/index.js';
 import { overlay } from './shell.js';
 import { omenIcons, weatherIcons } from '../hud/icons.js';
-import { controlHelp } from './controlHelp.js';
 import { omenOf, OMEN_CAPTIONS } from './whispersData.js';
+import { intentionsList } from '../hud/intentions.js';
 
 export function createPause(ui) {
   const { ctx } = ui;
@@ -12,17 +12,15 @@ export function createPause(ui) {
 
   const where = h('div.pause-where');
   const cond = h('div.pause-cond');
+  const intentions = h('div.pause-int');
   const whisper = h('blockquote.pause-whisper');
   const omen = h('div.pause-omen');
   const resume = button('continue', () => ctx.app.resume(), 'primary');
   const journeysBtn = button('the journeys', () => ui.goJourneys(), 'option');
-  const helpBtn = button('how to play', () => toggleHelp(), 'link', { 'aria-expanded': 'false' });
-  let help = null;
-  const helpHost = h('div.pause-help');
 
   panel.append(
     h('h2.ss-gold.ov-title', { id: 'ss-pause-h', i18n: 'Still Waters' }),
-    where, cond, whisper, omen,
+    where, cond, intentions, whisper, omen,
     h('div.ss-hair'),
     h('div.ov-actions', null,
       resume,
@@ -30,15 +28,7 @@ export function createPause(ui) {
       journeysBtn,
       button('settings', () => ui.open('settings'), 'option'),
       button('home', () => ui.goHome(), 'option')),
-    h('div.ov-links', null, helpBtn),
-    helpHost);
-
-  function toggleHelp(force) {
-    const on = force ?? !help;
-    if (on && !help) { help = controlHelp(ui.helpMode(), { explain: false }); helpHost.replaceChildren(help.el); }
-    if (!on && help) { help = null; helpHost.replaceChildren(); }
-    helpBtn.setAttribute('aria-expanded', String(on));
-  }
+    h('div.ov-links', null, button('how to play', () => ui.open('help'), 'link')));
 
   function render() {
     const sim = ctx.sim;
@@ -50,6 +40,14 @@ export function createPause(ui) {
     const kind = sim.weather.displayKind;
     cond.innerHTML = `<span class="ico">${weatherIcons[kind] ?? ''}</span>`;
     cond.append(h('span', { text: `${t(ctx.env.phaseName)} · ${t('weather: {weather}', { weather: ui.weatherName(kind) })}` }));
+    const list = !journey ? sim.extras?.intentions ?? [] : [];
+    intentions.hidden = !list.length;
+    if (list.length) {
+      const round = sim.extras.round;
+      intentions.replaceChildren(
+        h('div.pause-int-head', { text: round > 0 ? t('intentions · set {n}', { n: round + 1 }) : t('intentions') }),
+        intentionsList(list));
+    }
     const last = sim.journeyWhispers[sim.journeyWhispers.length - 1];
     whisper.hidden = omen.hidden = !last;
     if (last) {
@@ -62,8 +60,8 @@ export function createPause(ui) {
 
   return {
     el,
-    onOpen() { render(); toggleHelp(false); },
+    onOpen: render,
     focusFirst: () => resume,
-    relabel() { render(); if (help) { help = null; toggleHelp(true); } },
+    relabel: render,
   };
 }

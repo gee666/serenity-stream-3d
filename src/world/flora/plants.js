@@ -14,7 +14,7 @@ const STEM_U = 1 / 1.2;
  * Strap leaf / stem ribbon mapped on a band (u along the length, v across).
  * pts: Vector3[], width per point (half width), side: unit vector across.
  */
-function strap(b, pts, widths, side, band, windAt, normalBias = 0.6) {
+export function strap(b, pts, widths, side, band, windAt, normalBias = 0.6) {
   let along = 0, prev = -1;
   for (let k = 0; k < pts.length; k++) {
     if (k) along += pts[k].distanceTo(pts[k - 1]);
@@ -31,7 +31,7 @@ function strap(b, pts, widths, side, band, windAt, normalBias = 0.6) {
 }
 
 /** Curved tapering ribbon textured with a tile region (u across, v base->tip). */
-function blade(b, pts, widths, side, uvr, windAt, normalBias = 0.5) {
+export function blade(b, pts, widths, side, uvr, windAt, normalBias = 0.5) {
   const [u0, v0, u1, v1] = uvr;
   let prev = -1;
   for (let k = 0; k < pts.length; k++) {
@@ -48,7 +48,7 @@ function blade(b, pts, widths, side, uvr, windAt, normalBias = 0.5) {
 }
 
 /** Arching curve: rises along dir with elevation, droops by gravity. */
-function arc(base, az, elev, len, droop, n) {
+export function arc(base, az, elev, len, droop, n) {
   const pts = [];
   const d = V(Math.cos(az) * Math.cos(elev), Math.sin(elev), Math.sin(az) * Math.cos(elev));
   const p = base.clone();
@@ -60,7 +60,7 @@ function arc(base, az, elev, len, droop, n) {
   }
   return pts;
 }
-const bendW = (y, H) => (Math.max(0, y) / H) ** 2 * H;
+export const bendW = (y, H) => (Math.max(0, y) / H) ** 2 * H;
 
 /* ------------------------------------------------------------------ */
 /* grass                                                               */
@@ -204,10 +204,10 @@ export function fernClump(seed) {
   const rnd = mulberry(seed);
   const b = new GeoBuilder();
   const uv = tileUV(T.FERN);
-  const n = 8;
+  const n = 11;
   for (let i = 0; i < n; i++) {
     const az = (i / n) * 6.283 + rnd() * 0.5;
-    const len = 0.7 + rnd() * 0.45;
+    const len = 0.75 + rnd() * 0.55;
     const pts = arc(V(0, 0, 0), az, 0.85 + rnd() * 0.35, len, 1.6 + rnd() * 0.6, 5);
     const side = V(-Math.sin(az), 0, Math.cos(az));
     const widths = pts.map((_, k) => 0.2 * Math.sin(Math.min(1, (k / 5) * 1.1 + 0.15) * Math.PI) + 0.03);
@@ -222,7 +222,7 @@ export function fernClump(seed) {
 /* wildflowers                                                          */
 /* ------------------------------------------------------------------ */
 /** Cup-shaped flower head (6-tri fan) textured with a top-view sub tile. */
-function head(b, c, dir, r, cup, uvr, wind, rot = 0, segs = 6) {
+export function head(b, c, dir, r, cup, uvr, wind, rot = 0, segs = 6) {
   frameFor(dir, null, _u, _v);
   const [u0, v0, u1, v1] = uvr;
   const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2, hu = (u1 - u0) / 2, hv = (v1 - v0) / 2;

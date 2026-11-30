@@ -3,6 +3,7 @@ import { h, button, journeyName, journeyTime } from './dom.js';
 import { t } from '../i18n/index.js';
 import { overlay } from './shell.js';
 import { lotus, icons } from '../hud/icons.js';
+import { runStatsBlock } from './gifts.js';
 
 export function createArrival(ui) {
   const { ctx } = ui;
@@ -16,10 +17,11 @@ export function createArrival(ui) {
   const parT2 = h('div.gt-tick'), parT3 = h('div.gt-tick');
   const parBar = h('div.gt-track.arr-bar', null, h('div.gt-line'), parFill, parT2, parT3);
   const stats = h('div.arr-stats');
+  const extra = h('div.arr-extra');
   const whispers = h('div.arr-whispers');
   const next = button('NEXT JOURNEY', () => ui.begin(() => ctx.app.startJourney(snap.level + 1)), 'primary');
   const later = h('div.arr-later', null,
-    grace, parBar, par, stats, whispers, h('div.ss-hair'),
+    grace, parBar, par, stats, extra, whispers, h('div.ss-hair'),
     h('div.ov-actions', null, next, button('again', () => ui.begin(() => ctx.app.restart()), 'option')),
     h('div.ov-links', null, button('the journeys', () => ui.goJourneys(), 'link'), h('span.dot', { text: '·', 'aria-hidden': 'true' }),
       button('home', () => ui.goHome(), 'link')));
@@ -50,6 +52,9 @@ export function createArrival(ui) {
       stat(icons.blossom, s.j.lotuses, 'lotuses'),
       stat('<span class="x">×</span>', s.j.maxCombo, 'best combo'),
       stat(icons.clock, journeyTime(s.time), s.bests.time ? 'new best time' : 'time'));
+    const block = runStatsBlock(s.extras, s.extraBests, { endless: false });
+    extra.hidden = !block;
+    extra.replaceChildren(...(block ? [block] : []));
     whispers.replaceChildren(...s.whispers.map((w) => h('blockquote.arr-whisper', { text: t(w) })));
     whispers.hidden = !s.whispers.length;
   }
@@ -71,12 +76,13 @@ export function createArrival(ui) {
 
   return {
     el,
-    capture(bests) {
+    capture(bests, extraBests = {}) {
       const sim = ctx.sim;
       snap = {
         level: sim.journeyNumber, blossoms: sim.blossoms, grace: Math.round(sim.score),
         par2: sim.par2, par3: sim.par3, time: sim.elapsed, bests,
         j: { ...sim.journey }, whispers: [...new Set(sim.journeyWhispers)],
+        extras: { ...sim.extras?.stats }, extraBests,
       };
     },
     onOpen() { render(); play(); },

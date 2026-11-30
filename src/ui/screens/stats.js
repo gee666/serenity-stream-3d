@@ -3,11 +3,15 @@ import { h, formatDuration, journeyName } from './dom.js';
 import { t } from '../i18n/index.js';
 import { sheet } from './shell.js';
 import { icons } from '../hud/icons.js';
+import { RUN_STATS } from './gifts.js';
 
 export function createStats(ui) {
   const s = sheet(ui, 'stats', 'statistics');
 
-  const card = (label, value) => h('div.st-card', null, h('div.st-val', { text: String(value) }), h('div.st-lab', { text: t(label) }));
+  const card = (label, value, sub, icon) => h('div.st-card', null,
+    icon ? h(`span.st-ico.gi-${icon}`, { html: icons[icon] }) : null,
+    h('div.st-val', { text: String(value) }), h('div.st-lab', { text: t(label) }),
+    sub ? h('div.st-sub', { text: sub }) : null);
   const section = (key) => h('h3.ss-section', { text: t(key) });
   const grid = (cards) => h('div.st-grid', null, cards);
 
@@ -57,6 +61,12 @@ export function createStats(ui) {
         card('lotuses', T.lotuses),
         card('stillness', T.stillness),
         card('time on the river', formatDuration(T.playSec)),
+      ]),
+      section("the river's gifts"),
+      grid([
+        ...RUN_STATS.map(([key, icon, caption]) => card(caption, T[key] | 0,
+          (st.bests[key] | 0) > 0 ? t('best in one run · {n}', { n: st.bests[key] }) : '', icon)),
+        card('best combo', `× ${Math.max(1, st.bests.maxCombo | 0)}`, '', 'combo'),
       ]),
       section('recent journeys'),
       runs.length ? h('ul.st-runs', null, runs.map(runTile)) : h('p.st-empty', { text: t('the river remembers no one yet') })));

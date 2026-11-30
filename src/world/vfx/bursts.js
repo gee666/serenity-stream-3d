@@ -91,6 +91,7 @@ export function createBursts(fx) {
   function onRockHit(rock, shielded) {
     const x = coords.wx(rock.x), z = coords.wz(rock.d), r = rock.r * S;
     splashColumn(x, z, r * 0.7, shielded ? 0.9 : 1.2);
+    fx.post?.splashNear(x, z, 0.4);
     if (shielded) shock(x, 0, z);
     else splinters(x, 0.5, z, Math.round(26 * dens));
   }
@@ -99,6 +100,8 @@ export function createBursts(fx) {
     const p = boat.position;
     debris.spawn(p.x, p.z);
     splinters(p.x, 0.4, p.z, Math.round(18 * dens));
+    splashColumn(p.x + boat.forward.x * 1.5, p.z + boat.forward.z * 1.5, 0.9, 1.1);
+    fx.post?.splash(0.6);
   }
 
   /* ---------------- catches ---------------- */

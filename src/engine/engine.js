@@ -62,6 +62,7 @@ export async function createEngine({ canvas, uiRoot, params = {} }) {
   const env = createEnvironment({ scene, renderer, quality });
   const pipeline = createPipeline({ renderer, scene, camera, quality, env });
   const water = createWater({ renderer, scene, camera, quality, env, pipeline });
+  water.bindSim?.(sim); // swift water: standing waves in heightAt
   const boat = createBoatDynamics({ scene, water });
   const cameraRig = createCameraRig({ camera, water, onChange: (mode) => events.emit('camera', mode) });
 
@@ -210,6 +211,7 @@ export async function createEngine({ canvas, uiRoot, params = {} }) {
   /* frame loop                                                          */
   /* ------------------------------------------------------------------ */
   const knownRipples = new WeakSet();
+  const whirlPool = [0, 1, 2].map(() => ({ x: 0, z: 0, r: 0, a: 0 }));
   const focus = new THREE.Vector3();
   const speedMul = Number(params.speed) || 1;
   let last = performance.now(), fpsAcc = 0, fpsN = 0, debugEl = null;
@@ -258,7 +260,11 @@ export async function createEngine({ canvas, uiRoot, params = {} }) {
     // sim -> water: whirlpools, ripple rings, rock wakes
     water.whirls.length = 0;
     for (const w of sim.whirls) {
-      if (Math.abs(w.d - sim.boat.d) < 1500 && water.whirls.length < 3) water.whirls.push({ x: wx(w.x), z: wz(w.d), r: w.r * S, a: w.a });
+      if (Math.abs(w.d - sim.boat.d) < 1500 && water.whirls.length < 3) {
+        const o = whirlPool[water.whirls.length];
+        o.x = wx(w.x); o.z = wz(w.d); o.r = w.r * S; o.a = w.a;
+        water.whirls.push(o);
+      }
     }
     for (const r of sim.ripples) {
       if (knownRipples.has(r)) continue;

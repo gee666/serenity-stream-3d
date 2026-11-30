@@ -13,7 +13,9 @@ export function createGamepad() {
     connected: false,
     steer: 0, throttle: 0, lookX: 0, lookY: 0,
     /** Buttons pressed this poll (edge), by name. */
-    pressed: { A: false, B: false, X: false, Y: false, START: false, BACK: false },
+    pressed: { A: false, B: false, X: false, Y: false, START: false, BACK: false, UP: false, DOWN: false, LEFT: false, RIGHT: false },
+    /** Left stick, raw after the dead zone (menus). */
+    navX: 0, navY: 0,
     active: false, // any input this poll
     index: -1,
   };
@@ -44,6 +46,8 @@ export function createGamepad() {
     state.steer = sx;
     const rt = val(gp, B.RT), lt = val(gp, B.LT);
     state.throttle = rt > 0.3 || btn(gp, B.UP) ? 1 : (lt > 0.3 || btn(gp, B.DOWN) ? -1 : 0);
+    state.navX = dead(lx, 0.3);
+    state.navY = dead(ly, 0.3);
     state.lookX = dead(ax[2] ?? 0, 0.18);
     state.lookY = dead(ax[3] ?? 0, 0.18);
     for (const name in state.pressed) {

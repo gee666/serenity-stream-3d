@@ -135,7 +135,70 @@ export async function create(ctx) {
       if (settings.get('haptics') && device === 'gamepad') pad.rumble(0.9, 0.6, 320);
     }),
     events.on('catch', () => haptic(12)),
+    // the river's extras: short and light, the bigger moments a little longer
+    events.on('wisp', () => haptic(6)),
+    events.on('wispChain', () => { haptic([12, 40, 18]); rumble(0.1, 0.35, 140); }),
+    events.on('nearMiss', () => haptic(16)),
+    events.on('multiCatch', () => haptic([10, 30, 14])),
+    events.on('koiCatch', () => { haptic([18, 40, 26]); rumble(0.2, 0.5, 180); }),
+    events.on('bell', () => { haptic([30, 60, 20]); rumble(0.45, 0.15, 420); }),
+    events.on('intention', () => haptic([10, 40, 10])),
+    events.on('intentionsComplete', () => { haptic([20, 60, 20, 60, 30]); rumble(0.25, 0.4, 300); }),
   ];
+
+  function rumble(strong, weak, ms) {
+    if (app.attract || !settings.get('haptics') || device !== 'gamepad') return;
+    pad.rumble(strong, weak, ms);
+  }
+
+  /* ---------------- gamepad in menus ---------------- */
+  const NAV_FIRST = 0.38, NAV_REPEAT = 0.16;
+  let navDir = '', navT = 0;
+  const FOCUSABLE = 'button:not([disabled]), [role=switch], select, input, a[href]';
+
+  function openMenu() {
+    const open = ctx.uiRoot.querySelectorAll('.ss-screen.is-open:not(.is-leaving)');
+    return open.length ? open[open.length - 1] : null;
+  }
+  function focusables(menu) {
+    return [...menu.querySelectorAll(FOCUSABLE)].filter((n) => n.offsetParent !== null && !n.closest('[inert]'));
+  }
+  function navMove(menu, dir) {
+    const items = focusables(menu);
+    if (!items.length) return;
+    const cur = document.activeElement;
+    if (!menu.contains(cur) || !items.includes(cur)) { items[0].focus(); return; }
+    if ((dir === 'left' || dir === 'right') && cur.matches('input[type=range]')) {
+      if (dir === 'left') cur.stepDown(); else cur.stepUp();
+      cur.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
+    if ((dir === 'left' || dir === 'right') && cur.matches('select')) {
+      const n = cur.options.length;
+      cur.selectedIndex = (cur.selectedIndex + (dir === 'left' ? n - 1 : 1)) % n;
+      cur.dispatchEvent(new Event('change', { bubbles: true }));
+      return;
+    }
+    const step = dir === 'down' || dir === 'right' ? 1 : -1;
+    items[(items.indexOf(cur) + step + items.length) % items.length].focus();
+  }
+  function padMenu(menu, s, dt) {
+    const p = s.pressed;
+    if (p.A) {
+      const cur = document.activeElement;
+      if (menu.contains(cur) && cur.matches(FOCUSABLE)) cur.click();
+      else focusables(menu)[0]?.focus();
+    }
+    if (p.B) ctx.mods.ui?.navBack?.();
+    // d-pad edges, left stick with key-repeat timing
+    let dir = p.UP ? 'up' : p.DOWN ? 'down' : p.LEFT ? 'left' : p.RIGHT ? 'right' : '';
+    if (dir) { navMove(menu, dir); navDir = ''; return; }
+    const sx = s.navX, sy = s.navY;
+    dir = Math.abs(sy) > Math.abs(sx) ? (sy > 0.5 ? 'down' : sy < -0.5 ? 'up' : '') : (sx > 0.5 ? 'right' : sx < -0.5 ? 'left' : '');
+    if (!dir) { navDir = ''; return; }
+    if (dir !== navDir) { navDir = dir; navT = NAV_FIRST; navMove(menu, dir); return; }
+    if ((navT -= dt) <= 0) { navT = NAV_REPEAT; navMove(menu, dir); }
+  }
 
   /* ---------------- gamepad ---------------- */
   function pollPad(frame) {
@@ -149,6 +212,11 @@ export async function create(ctx) {
     if (p.START) {
       if (app.state === 'playing' || app.state === 'paused') app.togglePause();
       else if (app.state === 'dead' || app.state === 'arrived') app.restart();
+    }
+    const menu = app.state === 'playing' ? null : openMenu(); // no screen is open during play
+    if (menu) {
+      padMenu(menu, s, frame.dtRaw);
+      return s;
     }
     if (p.Y) rig.next();
     if (ctl.canDrive()) {

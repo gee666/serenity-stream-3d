@@ -188,6 +188,15 @@ export function createPetals(ctx) {
         if (i >= 0) { tint[i * 3] = 1.05; tint[i * 3 + 1] = 0.72 + 0.2 * (1 - pink); tint[i * 3 + 2] = 0.86; }
       }
     },
+    /** Petals lifting gently off a ring around a point (a calm bloom). */
+    ring(x, y, z, radius, count) {
+      for (let k = 0; k < count; k++) {
+        const a = (k / count) * Math.PI * 2 + Math.random() * 0.2;
+        const i = spawn(x + Math.cos(a) * radius, y + 0.1 + Math.random() * 0.2, z + Math.sin(a) * radius * 1.35,
+          Math.cos(a) * 0.6, 1.4 + Math.random() * 1.2, Math.sin(a) * 0.6, KIND.PETAL, 0.7);
+        if (i >= 0) { tint[i * 3] = 1.08; tint[i * 3 + 1] = 0.8 + Math.random() * 0.12; tint[i * 3 + 2] = 0.88; }
+      }
+    },
     /** Leaves rushing in from one side ahead of a lateral gust. side = -1 (from -X) or +1. */
     stream(side, count) {
       const b = boat.position;

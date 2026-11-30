@@ -96,7 +96,7 @@ export function createSettings(ui) {
     toggle('showHud', 'show the HUD', { hint: 'H hides it during a journey' }),
     section('controls'),
     slider('steerSensitivity', 'steering sensitivity', 0.4, 2),
-    ui.touch ? toggle('haptics', 'haptics') : null,
+    toggle('haptics', 'haptics', { hint: 'vibration on phones and gamepads' }),
     toggle('hints', 'show guidance on next journey'),
     section('how to play'), helpHost,
     section('sound'),

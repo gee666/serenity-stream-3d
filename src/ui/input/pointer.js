@@ -10,6 +10,7 @@ const AXIS_RATIO = 1.3; // kAxisRatio
 const DRAG_GAIN = 1.1; // dragGain
 const LANE_SPAN = 540; // sim units across the original's view width
 const HOLD_MS = 150; // first finger counts as holding after this long
+const MIN_REF_WIDTH = 520; // px: below this the drag gain stops growing
 
 /**
  * @param {object} o
@@ -106,7 +107,8 @@ export function createPointer({ canvas, ctl }) {
     }
     if (e.pointerId !== primary) return;
     const tx = p.x - p.sx, ty = p.y - p.sy;
-    const gain = LANE_SPAN * DRAG_GAIN * ctl.settings.get('steerSensitivity') / Math.max(1, canvas.clientWidth);
+    // A narrow portrait phone would otherwise steer twice as fast per pixel as a laptop.
+    const gain = LANE_SPAN * DRAG_GAIN * ctl.settings.get('steerSensitivity') / Math.max(MIN_REF_WIDTH, canvas.clientWidth);
     if (!dragging && Math.hypot(tx, ty) > SLOP) {
       dragging = true;
       vertical = Math.abs(ty) > AXIS_RATIO * Math.abs(tx);

@@ -24,6 +24,35 @@ uniform float uExposure, uFade, uTime, uStillness, uVignette, uGrain, uSaturatio
 uniform vec3 uFadeColor, uTint, uSunScreen, uSunColor;
 uniform vec2 uTexel;
 varying vec2 vUv;
+#ifdef HQ_POST
+// Lens extras (high / ultra only): water drops on the glass, swift-water edge blur,
+// cinematic depth of field. Each one is skipped by a uniform branch when off.
+uniform float uDof, uDofFocus, uSpeedBlur, uAspect;
+uniform vec2 uNearFar;
+float linZ(float d){ return uNearFar.x * uNearFar.y / (uNearFar.y - d * (uNearFar.y - uNearFar.x)); }
+vec3 hash3(vec2 p){ vec3 q = fract(vec3(p.xyx) * vec3(.1031, .103, .0973)); q += dot(q, q.yxz + 33.33); return fract((q.xxy + q.yzz) * q.zyx); }
+/** One layer of drops. Returns the refraction offset in uv; cover = how much of a drop is here. */
+vec2 dropLayer(vec2 uv, float scale, float wet, float t, float slide, inout float cover, inout float rim){
+  vec2 p = uv * vec2(uAspect, 1.) * scale;
+  vec2 cell = floor(p), f = fract(p);
+  vec3 h0 = hash3(cell + scale);
+  float cyc = t * (.05 + .06 * h0.y) + h0.x * 7.3;
+  float life = fract(cyc);
+  vec3 h = hash3(cell * 1.7 + floor(cyc) * 3.1 + scale);  // a new drop every cycle
+  if (h.z > wet) return vec2(0.);
+  float vis = smoothstep(0., .04, life) * smoothstep(1., .55, life);
+  float r = .1 + .17 * fract(h.x * 13.1);
+  vec2 c = vec2(.25 + .5 * h.x, .75 - .5 * h.y);
+  c.y -= slide * life * life * .45;
+  vec2 d = (f - c) / vec2(r, r * 1.15);
+  float q = dot(d, d);
+  if (q >= 1.) return vec2(0.);
+  float k = vis * (1. - smoothstep(.75, 1., q));
+  cover = max(cover, k);
+  rim = max(rim, vis * smoothstep(.55, .95, q) * (1. - smoothstep(.95, 1., q)));
+  return -d * (1. - sqrt(1. - q)) * r / (scale * vec2(uAspect, 1.)) * 1.3 * vis * (1. - smoothstep(.72, 1., q));
+}
+#endif
 // AgX-like filmic curve (Narkowicz ACES fit with a softer shoulder and toe).
 vec3 tonemap(vec3 x){
   x *= .82;
@@ -34,7 +63,49 @@ vec3 tonemap(vec3 x){
 float hash(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 void main(){
   vec2 uv = vUv;
+#ifdef HQ_POST
+  float cover = 0., rim = 0.;
+  if (uWetLens > .001) {
+    vec2 off = dropLayer(uv, 7., uWetLens * .22, uTime, 1., cover, rim)
+             + dropLayer(uv + .37, 15., uWetLens * .36, uTime * 1.3, .3, cover, rim)
+             + dropLayer(uv + .71, 29., uWetLens * .45, uTime * 1.7, 0., cover, rim);
+    uv = clamp(uv + off, vec2(.001), vec2(.999));
+  }
+#endif
   vec3 col = texture2D(tColor, uv).rgb;
+#ifdef HQ_POST
+  if (uDof > .001) {
+    // Gentle gather blur: circle of confusion from depth around the focus distance.
+    float z = linZ(texture2D(tDepth, uv).r);
+    float coc = clamp(abs(1. - uDofFocus / z) * 1.1 - .12, 0., 1.);
+    float R = coc * uDof * 7.;
+    if (R > .35) {
+      vec3 acc = col; float wsum = 1.;
+      for (int i = 0; i < 12; i++) {
+        float fi = float(i) + .5;
+        float a = fi * 2.39996, rr = sqrt(fi / 12.) * R;
+        vec2 o = vec2(cos(a), sin(a)) * rr * uTexel;
+        float zi = linZ(texture2D(tDepth, uv + o).r);
+        float ci = clamp(abs(1. - uDofFocus / zi) * 1.1 - .12, 0., 1.);
+        float w = clamp(ci * 1.6 + .05, 0., 1.);  // sharp foreground does not bleed outwards
+        acc += texture2D(tColor, uv + o).rgb * w; wsum += w;
+      }
+      col = acc / wsum;
+    }
+  }
+  if (uSpeedBlur > .001) {
+    // Swift water: streak the edges of the frame away from the centre.
+    vec2 dv = uv - .5;
+    float m = smoothstep(.45, .85, length(dv * vec2(uAspect, 1.) / max(uAspect, 1.) * 1.6));
+    if (m > .01) {
+      vec2 st = dv * uSpeedBlur * m * .022;
+      vec3 acc = col;
+      for (int i = 1; i <= 6; i++) acc += texture2D(tColor, uv - st * float(i) / 6.).rgb;
+      col = acc / 7.;
+    }
+  }
+  if (cover > 0.) col = mix(col, col * 1.05 + .01, cover * .4) * (1. - .1 * rim);
+#endif
   // Screen-space light shafts: march towards the sun through the depth mask.
   if (uRays > .001 && uSunScreen.z > 0.) {
     vec2 delta = (uSunScreen.xy - uv) / 24.;
@@ -86,9 +157,14 @@ export function createPipeline({ renderer, scene, camera, quality, env }) {
     uSaturation: { value: 1.08 }, uTint: { value: new THREE.Color(1, 1, 1) }, uTexel: { value: new THREE.Vector2() },
     uRays: { value: 0 }, uSunScreen: { value: new THREE.Vector3() }, uSunColor: { value: new THREE.Color() },
     uWetLens: { value: 0 }, uNight: env.uniforms.uNight,
+    // high / ultra only (HQ_POST); driven by the vfx module, 0 = off
+    uDof: { value: 0 }, uDofFocus: { value: 8 }, uSpeedBlur: { value: 0 },
+    uAspect: { value: 1 }, uNearFar: { value: new THREE.Vector2(0.1, 1000) },
   };
+  const hqPost = quality.level >= 2;
   const gradeQuad = new FullScreenQuad(new THREE.ShaderMaterial({
     uniforms: gradeUniforms, vertexShader: FS_VERT, fragmentShader: GRADE_FRAG,
+    defines: hqPost ? { HQ_POST: 1 } : {},
     depthTest: false, depthWrite: false, toneMapped: false,
   }));
 
@@ -121,6 +197,7 @@ export function createPipeline({ renderer, scene, camera, quality, env }) {
       type: THREE.UnsignedByteType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
     });
     gradeUniforms.uTexel.value.set(1 / w, 1 / h);
+    gradeUniforms.uAspect.value = w / h;
     fxaaMat.uniforms.resolution.value.set(1 / size.x, 1 / size.y);
     if (quality.bloom) {
       if (!bloom) bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.42, 0.6, 0.92);
@@ -134,7 +211,13 @@ export function createPipeline({ renderer, scene, camera, quality, env }) {
     get sceneTarget() { return rtScene; },
     get width() { return dims.w; },
     get height() { return dims.h; },
+    /**
+     * Grade uniforms. Besides exposure and fade, other modules may drive (0 = off):
+     * uWetLens 0..1 drops on the lens, uSpeedBlur 0..1 edge streaks, uDof 0..1 depth of field
+     * with uDofFocus (m). The last three only render at high / ultra (`hqPost`).
+     */
     grade: gradeUniforms,
+    hqPost,
     /** Hooks installed by the water: render the planar reflection, bind refraction inputs. */
     water: null,
     resize() { dims = allocate(); pipeline.water?.setSize(dims.w, dims.h); },
@@ -200,6 +283,7 @@ export function createPipeline({ renderer, scene, camera, quality, env }) {
       gradeUniforms.uSunScreen.value.set(sunNdc.x * 0.5 + 0.5, sunNdc.y * 0.5 + 0.5, inFront ? 1 : 0);
       gradeUniforms.uSunColor.value.copy(env.sunColor);
       gradeUniforms.uRays.value = quality.level >= 1 ? 0.075 * (1 - env.overcast) * (1 + 1.5 * env.weather.fog) : 0;
+      gradeUniforms.uNearFar.value.set(camera.near, camera.far);
       gradeUniforms.tColor.value = rtFinal.texture;
       gradeUniforms.tDepth.value = rtScene.depthTexture;
       if (quality.smaa) {

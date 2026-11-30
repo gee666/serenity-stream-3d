@@ -108,11 +108,8 @@ void main() {
   if (a < 0.002) discard;
 #ifdef ADDITIVE
   float ff = 0.0;
-  #ifdef USE_FOG
-    float fogDist = length(vFogRay);
-    float fogDy = vFogRay.y * 0.022;
-    float fogH = abs(fogDy) > 1e-4 ? (1.0 - exp(-fogDy)) / fogDy : 1.0;
-    float fogTau = fogDensity * fogDist * fogH * exp(-max(cameraPosition.y, 0.0) * 0.022);
+  #if defined(USE_FOG) && defined(FOG_EXP2)
+    float fogTau = ssFogTau(vFogRay, fogDensity);
     ff = clamp(1.0 - exp(-fogTau * fogTau), 0.0, 1.0);
   #endif
   gl_FragColor = vec4(vCol.rgb, a * (1.0 - ff));

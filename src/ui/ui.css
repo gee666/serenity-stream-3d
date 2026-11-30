@@ -455,7 +455,7 @@
   .meter-disc { width: 3.8rem; height: 3.8rem; }
   .hud-journey { width: clamp(110px, 30vw, 20rem); }
   .hud-jname { font-size: .85rem; letter-spacing: .08em; }
-  .ss-quote { top: calc(var(--st) + max(25vh, 12.5rem)); }
+  .ss-quote { top: calc(var(--st) + max(28vh, 14rem)); }
   .q-text { font-size: 1.22rem; }
   .ss-intro { top: calc(var(--st) + max(24vh, 12rem)); }
   .gust-ico { width: 1.9rem; height: 1.9rem; }

@@ -1,19 +1,26 @@
 // Shore dressing: bank stones and boulders, flat stones in the shallows,
-// pebble scatter (DETAIL layer), driftwood. Deterministic per world cell,
+// pebble scatter (DETAIL layer), driftwood, exposed roots, dry-stone retaining
+// walls, stone steps from the footpath down to the water, and stones and
+// sunken branches on the river bed. Deterministic per world cell,
 // streamed with the terrain chunks, drawn with a handful of InstancedMeshes.
 import * as THREE from 'three';
 import { hash21 } from '../../engine/noise.js';
-import { makeRockGeometry, makePebbleGeometry, makeLogGeometry, createRockMaterial, ROCK_EXTENT } from './rocks.js';
+import { makeRockGeometry, makePebbleGeometry, makeLogGeometry, makeBlockGeometry, makeRootGeometry, createRockMaterial, ROCK_EXTENT } from './rocks.js';
+import { pathCenter, pathOn, wallOn } from './features.js';
 
 const VARIANTS = 3;
-const ROCK_DETAIL = [6, 3, 1]; // hi, mid, lo
+const ROCK_DETAIL = [5, 2, 1]; // hi, mid, lo
 const CAP_ROCK = [700, 2200, 3200];
 const CAP_PEBBLE = 5000;
-const CAP_LOG = 120;
+const CAP_LOG = 140;
+const CAP_BLOCK = 2600;
+const CAP_ROOT = 160;
+/** Spacing of candidate step flights along a bank (m). */
+const STEP_CELL = 120;
 const STRIDE = 20; // [type, variant, big, m0..m15, tint]
-const T_ROCK = 0, T_PEBBLE = 1, T_LOG = 2;
+const T_ROCK = 0, T_PEBBLE = 1, T_LOG = 2, T_BLOCK = 3, T_ROOT = 4;
 
-export function createDressing(ctx, detailTex, chunkSys, tintUniform) {
+export function createDressing(ctx, detailTex, chunkSys, tintUniform, blocked = null) {
   const { THREE: T3, riverGeo, scene, quality, LAYERS, coords } = ctx;
   void T3;
   const tint = tintUniform ?? { value: new THREE.Color(1, 1, 1) };
@@ -45,17 +52,28 @@ export function createDressing(ctx, detailTex, chunkSys, tintUniform) {
   pebbleMesh.setColorAt(0, new THREE.Color(1, 1, 1));
   coords.setLayer(pebbleMesh, LAYERS.DETAIL);
   scene.add(pebbleMesh); meshes.push(pebbleMesh);
-  const logMesh = new THREE.InstancedMesh(makeLogGeometry(3), woodMat, CAP_LOG);
+  const logMesh = new THREE.InstancedMesh(makeLogGeometry(3, 14, 18), woodMat, CAP_LOG);
   logMesh.name = 'terrainLogs';
   logMesh.count = 0; logMesh.frustumCulled = false; logMesh.castShadow = true; logMesh.receiveShadow = true;
   logMesh.setColorAt(0, new THREE.Color(1, 1, 1));
   scene.add(logMesh); meshes.push(logMesh);
+  const mk = (name, geo, mat, cap, cast) => {
+    const m = new THREE.InstancedMesh(geo, mat, cap);
+    m.name = name; m.count = 0; m.frustumCulled = false; m.castShadow = cast; m.receiveShadow = true;
+    m.setColorAt(0, new THREE.Color(1, 1, 1));
+    scene.add(m); meshes.push(m);
+    return m;
+  };
+  const logLoMesh = mk('terrainLogsLo', makeLogGeometry(3, 7, 8), woodMat, CAP_LOG, false);
+  const blockMesh = mk('terrainBlocks', makeBlockGeometry(7), rockMat, CAP_BLOCK, true);
+  const rootMesh = mk('terrainRoots', makeRootGeometry(9), woodMat, CAP_ROOT, true);
 
   /* ---------------- placement ---------------- */
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), Pv = new THREE.Vector3(), Sv = new THREE.Vector3();
   const density = quality.density;
 
   function put(out, type, variant, big, x, y, z, rx, ry, rz, sx, sy, sz, tintV) {
+    if (blocked && blocked(x, z)) return;
     E.set(rx, ry, rz, 'YXZ');
     Q.setFromEuler(E);
     M.compose(Pv.set(x, y, z), Q, Sv.set(sx, sy, sz));
@@ -67,6 +85,19 @@ export function createDressing(ctx, detailTex, chunkSys, tintUniform) {
   /** x at shore distance s on a side, at z. */
   const xAt = (z, side, s) => riverGeo.riverCenter(z) + side * (riverGeo.riverHalfWidth(z) + s);
   const H = (a, b, c) => hash21(a * 92821 + c, b);
+
+  /** z of step flights inside (z0 - L, z0] on a side (deterministic per STEP_CELL cell, only where the path runs). */
+  function stepFlights(z0, L, side, sk) {
+    const list = [];
+    for (let c = Math.floor(-z0 / STEP_CELL) - 1; c * STEP_CELL < -z0 + L; c++) {
+      if (H(c, sk, 170) > 0.65) continue;
+      const z = -(c * STEP_CELL + 10 + H(c, sk, 175) * (STEP_CELL - 20));
+      if (z > z0 || z <= z0 - L) continue;
+      if (pathOn(z, side) < 0.85) continue;
+      list.push(z);
+    }
+    return list;
+  }
 
   function placeChunk(k) {
     const out = [];
@@ -146,6 +177,7 @@ export function createDressing(ctx, detailTex, chunkSys, tintUniform) {
         const onTerrace = H(k, sk, 127 + i) < 0.3;
         const s = onTerrace ? 4 + H(k, sk, 129 + i) * 8 : Math.max(-0.6 + lat, -0.1 + H(k, sk, 131 + i) * 1.2);
         const x = xAt(z, side, s);
+        if (blocked && blocked(x, z)) continue;
         // local X along the downstream tangent (m, -1): yaw = atan2(1, m)
         const yaw = Math.atan2(1, riverGeo.riverSlope(z)) + ang * side;
         const dx = Math.cos(yaw) * half, dz = -Math.sin(yaw) * half;
@@ -160,6 +192,89 @@ export function createDressing(ctx, detailTex, chunkSys, tintUniform) {
         out.push(T_LOG, 0, 0);
         for (let j = 0; j < 16; j++) out.push(M.elements[j]);
         out.push(H(k, sk, 137 + i));
+      }
+      // --- exposed roots where the bank is undercut, 6 m cells ---
+      for (let cz = Math.ceil(-z0 / 6); cz * 6 < -z0 + L; cz++) {
+        if (H(cz, sk, 150) > 0.16) continue;
+        const z = -cz * 6 - H(cz, sk, 151) * 6;
+        const s = 0.55 + H(cz, sk, 152) * 0.8;
+        const x = xAt(z, side, s);
+        const m = riverGeo.riverSlope(z);
+        const sc = 0.7 + H(cz, sk, 153) * 0.6;
+        put(out, T_ROOT, 0, 0, x, riverGeo.terrainHeight(x, z) - 0.03 * sc, z,
+          0, Math.atan2(side * m, -side) + (H(cz, sk, 154) - 0.5) * 0.6, (H(cz, sk, 155) - 0.5) * 0.2, sc, sc, sc, H(cz, sk, 156));
+      }
+      // --- stone steps from the footpath down to the water ---
+      const steps = stepFlights(z0, L, side, sk);
+      for (const zs of steps) {
+        const sTop = pathCenter(zs, side) - 0.45;
+        const m = riverGeo.riverSlope(zs), yaw = Math.atan2(1, m);
+        const n = Math.max(3, Math.ceil((sTop + 0.35) / 0.46));
+        const zk = Math.round(zs * 10);
+        for (let i = 0; i < n; i++) {
+          const s = sTop - i * ((sTop + 0.35) / (n - 1));
+          const x = xAt(zs, side, s);
+          // the slab sits level at the height of its uphill edge, so the flight reads as steps
+          const g = Math.max(riverGeo.terrainHeight(x, zs), riverGeo.terrainHeight(xAt(zs, side, s + 0.24), zs));
+          const h = 0.18;
+          put(out, T_BLOCK, 0, 1, x, Math.max(g, -0.12) + h * 0.2, zs,
+            (H(i, zk, 171) - 0.5) * 0.04, yaw + (H(i, zk, 172) - 0.5) * 0.1, 0,
+            1.05 + H(i, zk, 173) * 0.2, h, 0.56, 0.3 + H(i, zk, 174) * 0.4);
+        }
+      }
+      // --- dry-stone walls along the bank top: courses of packed, irregular blocks ---
+      for (let c = 0; c < 3; c++) {
+        let zb = z0 - H(k, sk + c, 186) * 0.5;
+        let bi = 0;
+        while (zb > z0 - L) {
+          const len = 0.5 + H(k * 97 + bi, sk + c, 181) * 0.55;
+          const zc = zb - len * 0.5;
+          zb -= len + 0.025;
+          bi++;
+          if (wallOn(zc, side) < 0.5) continue;
+          let nearStep = false;
+          for (const zs of steps) if (Math.abs(zc - zs) < 0.95) nearStep = true;
+          if (nearStep) continue;
+          const sW = 1.55 + 0.35 * Math.sin(zc * 0.05 + side);
+          const gF = riverGeo.terrainHeight(xAt(zc, side, sW), zc);
+          const gB = riverGeo.terrainHeight(xAt(zc, side, sW + 1.0), zc);
+          const top = Math.max(gF + 0.62, gB + 0.1);
+          const ch = (top - gF + 0.1) / 3; // three courses
+          const h = ch * (0.8 + H(k * 97 + bi, sk + c, 180) * 0.45);
+          const y = gF - 0.1 + ch * (c + 0.5) + (H(k * 97 + bi, sk + c, 188) - 0.5) * ch * 0.2;
+          const m = riverGeo.riverSlope(zc), yaw = Math.atan2(1, m);
+          const xx = xAt(zc, side, sW + 0.25 + c * 0.06); // battered: each course steps back a little
+          put(out, T_BLOCK, 0, 0, xx, y, zc,
+            (H(bi, sk + c, 182) - 0.5) * 0.06, yaw + (H(bi, sk + c, 183) - 0.5) * 0.08, (H(bi, sk + c, 184) - 0.5) * 0.06,
+            len, h, 0.5 + H(bi, sk + c, 187) * 0.15, H(k * 97 + bi, sk + c, 185));
+        }
+      }
+      // --- the river bed: sunken branches and stones well under the surface ---
+      if (H(k, sk, 160) < 0.6) {
+        const z = z0 - H(k, sk, 161) * L;
+        const hw = riverGeo.riverHalfWidth(z);
+        const x = xAt(z, side, -hw * (0.2 + H(k, sk, 162) * 0.45));
+        const len = 1.4 + H(k, sk, 163) * 2.2;
+        const yaw = Math.atan2(1, riverGeo.riverSlope(z)) + (H(k, sk, 164) - 0.5) * 1.4;
+        const y = riverGeo.terrainHeight(x, z) + len * 0.02;
+        if (y < -0.75 && !(blocked && blocked(x, z))) {
+          E.set(H(k, sk, 165) * 6.283, yaw, (H(k, sk, 166) - 0.5) * 0.15, 'YZX');
+          Q.setFromEuler(E);
+          M.compose(Pv.set(x, y, z), Q, Sv.set(len, len * 1.2, len * 1.2));
+          out.push(T_LOG, 1, 0);
+          for (let j = 0; j < 16; j++) out.push(M.elements[j]);
+          out.push(H(k, sk, 167) * 0.4);
+        }
+      }
+      for (let i = 0; i < 4; i++) {
+        const z = z0 - H(k * 31 + i, sk, 190) * L;
+        const hw = riverGeo.riverHalfWidth(z);
+        const r = 0.22 + H(k * 31 + i, sk, 191) * 0.4;
+        const x = xAt(z, side, -1.2 - H(k * 31 + i, sk, 192) * hw * 0.55);
+        const ty = riverGeo.terrainHeight(x, z);
+        if (ty + r * 0.45 > -0.5) continue; // keep the tops well under the surface
+        put(out, T_ROCK, i % VARIANTS, 0, x, ty - r * 0.2, z, (H(i, k, 193) - 0.5) * 0.4, H(i, k, 194) * 6.283, 0,
+          r * 1.2, r * 0.6, r, H(i, k, 195) * 0.5);
       }
       // --- pebbles ---
       const nPeb = Math.round(170 * density);
@@ -185,19 +300,20 @@ export function createDressing(ctx, detailTex, chunkSys, tintUniform) {
   let dirty = true, lastKb = 1e9;
   const col = new THREE.Color();
   const counts = rockMeshes.map((l) => l.map(() => 0));
-  let nPeb = 0, nLog = 0;
+  let nPeb = 0, nLog = 0, nLogLo = 0, nBlock = 0, nRoot = 0;
 
   function write(mesh, i, data, o, t) {
     mesh.instanceMatrix.array.set(data.subarray(o + 3, o + 19), i * 16);
     // rock tints: warm/cool greys; logs: bleached to dark
-    if (mesh === logMesh) col.setRGB(0.75 + t * 0.5, 0.72 + t * 0.45, 0.7 + t * 0.4);
+    if (mesh === logMesh || mesh === logLoMesh || mesh === rootMesh) col.setRGB(0.75 + t * 0.5, 0.72 + t * 0.45, 0.7 + t * 0.4);
+    else if (mesh === blockMesh) { const v = 0.6 + t * 0.6; col.setRGB(v * (t > 0.7 ? 1.06 : 1), v, v * (t < 0.3 ? 0.9 : 0.97)); }
     else col.setRGB(0.82 + t * 0.32, 0.8 + t * 0.3 + (t > 0.7 ? 0.04 : 0), 0.78 + t * 0.28 - (t < 0.3 ? 0.05 : 0));
     mesh.instanceColor.array[i * 3] = col.r; mesh.instanceColor.array[i * 3 + 1] = col.g; mesh.instanceColor.array[i * 3 + 2] = col.b;
   }
 
   function rebuild(bz) {
     for (const l of counts) l.fill(0);
-    nPeb = 0; nLog = 0;
+    nPeb = 0; nLog = 0; nLogLo = 0; nBlock = 0; nRoot = 0;
     for (const [k, data] of placed) {
       const zA = -k * chunkSys.CHUNK_LEN, zB = zA - chunkSys.CHUNK_LEN;
       const dist = Math.max(0, bz - zA, zB - bz);
@@ -208,8 +324,13 @@ export function createDressing(ctx, detailTex, chunkSys, tintUniform) {
           if (band > 0 || nPeb >= CAP_PEBBLE) continue;
           write(pebbleMesh, nPeb++, data, o, data[o + 19]);
         } else if (type === T_LOG) {
-          if (nLog >= CAP_LOG) continue;
-          write(logMesh, nLog++, data, o, data[o + 19]);
+          if (band === 0) { if (nLog < CAP_LOG) write(logMesh, nLog++, data, o, data[o + 19]); }
+          else if (nLogLo < CAP_LOG) write(logLoMesh, nLogLo++, data, o, data[o + 19]);
+        } else if (type === T_BLOCK) {
+          if (band === 2 && data[o + 2] < 0.5 && data[o + 19] > 0.6) continue; // thin far walls a little
+          if (nBlock < CAP_BLOCK) write(blockMesh, nBlock++, data, o, data[o + 19]);
+        } else if (type === T_ROOT) {
+          if (band < 2 && nRoot < CAP_ROOT) write(rootMesh, nRoot++, data, o, data[o + 19]);
         } else {
           const big = data[o + 2] > 0.5;
           if (!big && band === 2 && data[o + 19] > 0.5) continue; // thin out small far stones
@@ -227,7 +348,9 @@ export function createDressing(ctx, detailTex, chunkSys, tintUniform) {
       m.instanceColor.needsUpdate = true;
     }));
     pebbleMesh.count = nPeb; pebbleMesh.instanceMatrix.needsUpdate = true; pebbleMesh.instanceColor.needsUpdate = true;
-    logMesh.count = nLog; logMesh.instanceMatrix.needsUpdate = true; logMesh.instanceColor.needsUpdate = true;
+    for (const [m, n] of [[logMesh, nLog], [logLoMesh, nLogLo], [blockMesh, nBlock], [rootMesh, nRoot]]) {
+      m.count = n; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true;
+    }
   }
 
   function update(bz, sync = false) {
