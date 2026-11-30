@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#0b1418" />
+  <title>Serenity Stream</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1418; }
+    #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+    #ui { position: fixed; inset: 0; pointer-events: none; }
+    #boot { position: fixed; inset: 0; display: grid; place-items: center; color: #cfe3df; font: italic 18px Georgia, serif; letter-spacing: .3em; background: #0b1418; transition: opacity 1.2s; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <canvas id="scene" tabindex="0"></canvas>
+  <div id="ui"></div>
+  <div id="boot">s e r e n i t y</div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
