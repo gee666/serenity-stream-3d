@@ -6,7 +6,7 @@ const ASSETS = ['music', 'nature', 'rain', 'wind', 'scrape', 'swing', 'catch', '
 const SEAM_MS = { rain: 60, scrape: 40, wind: 60, nature: 30 };
 
 /** Fetch every WAV right away (no AudioContext needed); decode later on demand. */
-export function prefetch(base = '/audio/') {
+export function prefetch(base = `${import.meta.env.BASE_URL}audio/`) {
   const raw = new Map();
   for (const name of ASSETS) {
     raw.set(name, fetch(`${base}${name}.wav`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null));
