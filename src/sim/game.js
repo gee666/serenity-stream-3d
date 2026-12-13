@@ -8,7 +8,7 @@
 // screen-space ambient (petals, sparkles, fireflies, touch ripples), adaptive
 // quality and languageCode are removed; `onCatchAt` and `onRockHit` events added.
 import {
-  centerX, halfW, centerSlope, lerp, clamp, setRiverParams, nearBridge, inNetReach, LandingGeometry,
+  centerX, halfW, centerSlope, lerp, clamp, setRiverParams, nearBridge, inNetReach, LandingGeometry, kPhaseLen,
 } from './river.js';
 import { BlendedPalette, blendPalette, kViewW } from './palettes.js';
 import { GameMode, JourneyProgress } from './journeys.js';
@@ -293,6 +293,8 @@ export class SerenityGame {
     this.throttle = 0; // 1 = fast current, -1 = hold back, 0 = drift
 
     this._visualRnd = new Rng(seed);
+    // Shift the day cycle without advancing distance or difficulty.
+    this._phaseStart = 0;
     this.worldRnd = new Rng();
     this._spawningWorld = false;
 
@@ -423,6 +425,7 @@ export class SerenityGame {
   toTitle() {
     this.mode = GameMode.endless;
     this.level = null;
+    this._phaseStart = 0;
     setRiverParams({});
     this._resetRun();
     this.phase = GamePhase.title;
@@ -431,15 +434,16 @@ export class SerenityGame {
 
   _blendPalette() {
     const l = this.level;
-    blendPalette(this.boat.d, this.pal,
+    blendPalette(this.boat.d + this._phaseStart * kPhaseLen, this.pal,
       this.mode === GameMode.journey && l != null ? lerp(l.phaseStart, l.phaseEnd, this.journeyProgress) : null);
   }
 
   /* ---------- start / death ---------- */
-  start({ weatherSeed = null } = {}) {
+  start({ weatherSeed = null, dOffset = 0, phaseStart = 0 } = {}) {
     this.mode = GameMode.endless;
     this.level = null;
-    setRiverParams({});
+    this._phaseStart = phaseStart;
+    setRiverParams({ dOffset });
     this._resetRun({ weatherSeed });
     this._blendPalette();
   }
@@ -453,7 +457,6 @@ export class SerenityGame {
       dOffset: l.riverSeed * 37.0, widenFrom: l.length - 200,
     });
     this._resetRun();
-    this.boat.x = centerX(0);
     this._blendPalette();
     const first = l.weatherPlan[0];
     this._beginWeather(first.kind, first.intensity);
@@ -485,6 +488,7 @@ export class SerenityGame {
     this.journeyWhispers.length = 0;
     this.phase = GamePhase.play;
     this.boat = new Boat();
+    this.boat.x = centerX(0);
     this.lane = 0;
     this.laneHeld = false;
     this.laneMarkerA = 0;

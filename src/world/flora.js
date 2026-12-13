@@ -259,7 +259,11 @@ export async function create(ctx) {
           if (id === 6 && mixed > -.4) crown = crowns[9];
           if (id === 7 && mixed > -.2) crown = crowns[0];
           if ((id === 2 || id === 3 || id === 5 || id === 9 || id === 10) && mixed > .47) crown = understory[3];
-          put(crown, x, t[i + 1], z, t[i + 3], t[i + 4] * (.83 + .14 * Math.sin(z)), t[i + 5] * (1 + .13 * Math.sin(x)), k, k * 1.04, k * 1.12);
+          // The grove atlas already has green leaves. Tint deciduous crowns
+          // toward the same autumn colours as their distant counterparts.
+          const autumn = (TV[id][0] === 'maple' || TV[id][0] === 'ginkgo') && scatter.seasonAt(z) >= 2;
+          put(crown, x, t[i + 1], z, t[i + 3], t[i + 4] * (.83 + .14 * Math.sin(z)), t[i + 5] * (1 + .13 * Math.sin(x)),
+            autumn ? k * (1 + t[i + 6] * 1.5) : k, autumn ? k * (.23 + t[i + 7]) : k * 1.04, autumn ? k * .52 : k * 1.12);
         } else if (lod < 2) {
           put(pair[lod], x, t[i + 1], z, t[i + 3], t[i + 4], t[i + 5], t[i + 6], t[i + 7], t[i + 8]);
         } else {

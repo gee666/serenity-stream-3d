@@ -7,7 +7,7 @@
 // (moss, ferns, hostas and logs under maples and cedars, azaleas under cherries,
 // irises under willows), separated by open meadow. Seasons drift slowly along
 // the river (spring blossom, summer green, autumn maples and ginkgo).
-import { seasonAt, SEASON_MUL, MAPLE_COL, GINKGO_COL, FLOWER_PAL, MEADOW, REACH_FLOWERS, FLOWER_SEASON, BANK, HILL, STAND, UNDER } from './palette.js';
+import { seasonAt as seasonForZ, SEASON_MUL, MAPLE_COL, GINKGO_COL, FLOWER_PAL, MEADOW, REACH_FLOWERS, FLOWER_SEASON, BANK, HILL, STAND, UNDER } from './palette.js';
 
 export const CH = 24;
 export const REACHES = ['willow', 'sakura', 'maple', 'bamboo', 'pine', 'mixed'];
@@ -38,7 +38,12 @@ export function createScatter(ctx, variantId, landmarkClearance = null) {
   // debug: ?florasp=pine:1 grows only that tree variant
   const force = ctx.params.florasp ? String(ctx.params.florasp).split(':') : null;
 
+  // Sample the downstream biome in Endless, but place every plant in
+  // local coordinates so bank heights and landmark clearance stay aligned.
+  const reachOffset = () => ctx.sim.level ? 0 : river.riverParams.dOffset;
+  const seasonAt = z => seasonForZ(z - reachOffset() * S);
   function reachIndex(z, side) {
+    z -= reachOffset() * S;
     const q = -z / 320 + (vnoise(-z * 0.004 + 3.7, side * 3.1) - 0.5) * 0.9;
     return Math.floor(q);
   }
@@ -144,7 +149,7 @@ export function createScatter(ctx, variantId, landmarkClearance = null) {
     }
 
     for (const side of [-1, 1]) {
-      const R = rng((ci * 2654435761 + (side > 0 ? 97 : 13)) >>> 0);
+      const R = rng((ci * 2654435761 + reachOffset() + (side > 0 ? 97 : 13)) >>> 0);
       const sideSeed = side > 0 ? 71.3 : -13.9;
 
       /* ---------- bank stands ---------- */

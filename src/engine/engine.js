@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { SerenityGame, journeySpec, GamePhase, WeatherKind } from '../sim/index.js';
 import { autopilot } from '../sim/autopilot.js';
+import { createEndlessStarts } from '../sim/endless.js';
 import * as river from '../sim/river.js';
 import * as coords from './coords.js';
 import * as riverGeo from './riverGeo.js';
@@ -59,6 +60,7 @@ export async function createEngine({ canvas, uiRoot, params = {} }) {
   scene.add(camera);
 
   const sim = new SerenityGame();
+  const nextOpening = createEndlessStarts();
   const events = new Emitter();
   const env = createEnvironment({ scene, renderer, quality });
   const pipeline = createPipeline({ renderer, scene, camera, quality, env });
@@ -120,7 +122,8 @@ export async function createEngine({ canvas, uiRoot, params = {} }) {
       if (run) {
         app.run = { ...run };
         app.attract = false;
-        if (run.mode === 'journey') sim.startJourney(journeySpec(run.journey)); else sim.start();
+        if (run.mode === 'journey') sim.startJourney(journeySpec(run.journey));
+        else sim.start(nextOpening());
       } else {
         app.attract = true;
         sim.start();

@@ -296,7 +296,8 @@ function siteHut(b, g, L, R) {
   // thatched gable roof, ridge along the shore
   const cx = (u0 + u1) / 2 + 0.2;
   gable(b, cx, w0, w1, fy + wh, fy + wh + 1.1, (u1 - u0) / 2 - 0.1, C.thatch, MAT.STRAW, 0.22, 0.4);
-  for (const s of [-1, 1]) {
+  // The distant roof uses the gable alone so the hut fits its low-detail slot.
+  if (b.hi) for (const s of [-1, 1]) {
     for (let i = 0; i < 48; i++) {
       const z = -2.08 + i * .088;
       b.rod([cx, fy + wh + 1.18, z], [cx + s * (1.92 + R() * .07), fy + wh - .17, z], .078, .1, 6, C.thatch, MAT.STRAW, { jitter: .56 });
