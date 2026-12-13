@@ -30,7 +30,7 @@ void main() {
 const FRAG = /* glsl */ `
 #include <packing>
 uniform sampler2D uNoise;
-uniform sampler2D uDepth;
+uniform highp sampler2D uDepth;
 uniform vec2 uInvRes;
 uniform float uNear;
 uniform float uFar;

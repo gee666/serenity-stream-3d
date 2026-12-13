@@ -151,7 +151,7 @@ export function createLanterns(ctx, glow) {
     q.premultiply(q2);
     m4.compose(v.set(x, y - 0.01, z), q, sc.set(s, s, s));
     mesh.setMatrixAt(n, m4);
-    const f = 0.9 + 0.07 * Math.sin(t * 9.1 + seed * 13) + 0.05 * Math.sin(t * 23.7 + seed * 7);
+    const f = ctx.quality.mobile ? 0.9 : 0.9 + 0.07 * Math.sin(t * 9.1 + seed * 13) + 0.05 * Math.sin(t * 23.7 + seed * 7);
     mesh.setColorAt(n, col.setRGB(f, f * 0.98, f * 0.95));
     n++;
     if (lit > 0.02) {

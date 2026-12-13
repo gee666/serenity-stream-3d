@@ -29,6 +29,9 @@ export function createWisps(ctx, glow) {
   mesh.castShadow = false; mesh.receiveShadow = false;
   mesh.count = 0;
   mesh.name = 'riverObjects.wisps';
+  // The glow batch draws a continuous reflection. Don't also reflect a
+  // subpixel HDR core that blinks as it crosses reflection texels.
+  if (ctx.quality.mobile) mesh.layers.set(ctx.LAYERS.DETAIL);
   ctx.scene.add(mesh);
 
   const recs = [];
@@ -126,8 +129,8 @@ export function createWisps(ctx, glow) {
     }
 
     const night = env.night, day = env.daylight;
-    const coreK = 2.2 + 2.8 * day;            // HDR core (blooms a little)
-    const glowK = 0.55 + 0.45 * day;
+    const coreK = ctx.quality.mobile ? 1.5 : 2.2 + 2.8 * day;            // HDR core (blooms a little)
+    const glowK = (0.55 + 0.45 * day) * (ctx.quality.mobile ? .68 : 1);
     const poolK = 0.08 + 0.32 * night + 0.1 * env.dusk;
     // Halo colour: cool spirit blue at night, pale gold by day (reads against the bright water).
     const hr = SR + (1.0 - SR) * day, hg = SG + (0.86 - SG) * day, hb = SB + (0.55 - SB) * day;
@@ -159,11 +162,11 @@ export function createWisps(ctx, glow) {
       if (!r.state || r.vis < 0.003) continue;
       const dx = r.x - cam.x, dz = r.z - cam.z;
       const dist = Math.sqrt(dx * dx + dz * dz + (r.y - cam.y) * (r.y - cam.y));
-      const grow = Math.max(1, dist * 0.03); // keep a minimum size on screen far away
+      const grow = Math.max(1, dist * (ctx.quality.mobile ? .045 : .03)); // keep a minimum size on screen far away
       const v = r.vis * Math.min(1, Math.max(0, (dist - 0.6) / 2.4));
       if (v < 0.003) continue;
       const al = r.alive;
-      const pulse = 0.5 + 0.5 * Math.sin(t * 4.2 + r.ph * 3);
+      const pulse = ctx.quality.mobile ? .5 : 0.5 + 0.5 * Math.sin(t * 4.2 + r.ph * 3);
       const k = v * (1 + al * (0.35 + 0.45 * pulse));
       if (r.state === LIVE || r.state === FADE) {
         const s = (0.07 + 0.025 * al * pulse) * Math.min(1.6, 0.75 + 0.25 * grow) * (0.6 + 0.4 * v);
@@ -197,7 +200,7 @@ export function createWisps(ctx, glow) {
           glow.add(r.x + Math.cos(ang) * rad, r.y + 0.1 * Math.sin(ang * 1.3 + m), r.z + Math.sin(ang) * rad,
             0.05 * grow, 0.05 * grow, 1.2 * a * glowK, 1.6 * a * glowK, 1.8 * a * glowK, 1, MOTE);
         }
-        const br = (t * 0.6 + r.ph) % 1;
+        const br = ctx.quality.mobile ? .4 : (t * 0.6 + r.ph) % 1;
         const pa = a * (1 - br) * (0.15 + 0.35 * night);
         glow.add(r.x, wy, r.z, 0.5 + br * 2.2, 0.5 + br * 2.2, hr * pa, hg * pa, hb * pa, 1, POOL, r.ph);
       }

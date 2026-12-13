@@ -14,12 +14,12 @@ import { LAYERS } from './coords.js';
 const FS_VERT = /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`;
 
 const COPY_FRAG = /* glsl */ `
-uniform sampler2D tColor; uniform sampler2D tDepth; varying vec2 vUv;
+uniform highp sampler2D tColor, tDepth; varying vec2 vUv;
 void main(){ gl_FragColor = texture2D(tColor, vUv); gl_FragDepth = texture2D(tDepth, vUv).r; }`;
 
 const GRADE_FRAG = /* glsl */ `
 precision highp float;
-uniform sampler2D tColor; uniform sampler2D tDepth;
+uniform highp sampler2D tColor, tDepth;
 uniform float uExposure, uFade, uTime, uStillness, uVignette, uGrain, uSaturation, uRays, uWetLens, uNight;
 uniform vec3 uFadeColor, uTint, uSunScreen, uSunColor;
 uniform vec2 uTexel;
@@ -297,7 +297,7 @@ export function createPipeline({ renderer, scene, camera, quality, env }) {
       const inFront = sunNdc.z < 1 && Math.abs(sunNdc.x) < 1.6 && Math.abs(sunNdc.y) < 1.6;
       gradeUniforms.uSunScreen.value.set(sunNdc.x * 0.5 + 0.5, sunNdc.y * 0.5 + 0.5, inFront ? 1 : 0);
       gradeUniforms.uSunColor.value.copy(env.sunColor);
-      gradeUniforms.uRays.value = quality.level >= 1 ? 0.075 * (1 - env.overcast) * (1 + 1.5 * env.weather.fog) : 0;
+      gradeUniforms.uRays.value = !quality.mobile && quality.level >= 1 ? 0.075 * (1 - env.overcast) * (1 + 1.5 * env.weather.fog) : 0;
       gradeUniforms.uNearFar.value.set(camera.near, camera.far);
       gradeUniforms.tColor.value = rtFinal.texture;
       gradeUniforms.tDepth.value = rtScene.depthTexture;

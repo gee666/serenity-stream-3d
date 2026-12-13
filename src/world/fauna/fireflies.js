@@ -63,7 +63,9 @@ export function createFireflies(ctx, shared) {
     for (let i = 0; i < N; i++) {
       const o = i * STRIDE, s = F[o + 3], sw = F[o + 4];
       let flash;
-      if (sw >= 0) {
+      if (ctx.quality.mobile) {
+        flash = .37 + .1 * Math.sin(t * .9 + s * 12);
+      } else if (sw >= 0) {
         // swarm: one shared rhythm (about every 2 s), each fly a little late or early
         const ph = (t / 2.1 + sw * 5.0 + s * 0.12) % 1;
         flash = ph < 0.28 ? Math.sin((ph / 0.28) * Math.PI) : 0;
@@ -81,7 +83,7 @@ export function createFireflies(ctx, shared) {
       const k = e * 5.5;
       sprites.push(x, y, z, 0.15 + 0.07 * flash, 0.55 * k, 0.95 * k, 0.18 * k, SHAPE.FIREFLY);
       // the glint on the water below (the FX layer is not reflected)
-      if (F[o + 5] > 0.5 && flash > 0.3) {
+      if (!ctx.quality.mobile && F[o + 5] > 0.5 && flash > 0.3) {
         const r = k * 0.3;
         sprites.push(x, 0.03, z, 0.24, 0.55 * r, 0.95 * r, 0.18 * r, SHAPE.FIREFLY);
       }

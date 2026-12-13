@@ -209,7 +209,8 @@ const FRAG = /* glsl */ `
 precision highp float;
 ${RIVER_GLSL}
 ${WAVE_GLSL}
-uniform sampler2D tScene, tDepth, tReflect, tRipple, tDetail, uNoise;
+uniform highp sampler2D tScene, tDepth, tReflect, tRipple;
+uniform sampler2D tDetail, uNoise;
 uniform vec2 uResolution, uNearFar, uWindOffset;
 uniform vec4 uRipple;
 uniform mat4 uTextureMatrix;
@@ -259,7 +260,13 @@ void main(){
   float rap = rapidAt(vBase.y) * (.35 + .65 * smoothstep(0., 3., -sd));
   vec2 rgrad;
   float rh = rapidWaves(vBase, t, rap * sm, rgrad);
-  grad += rgrad * mix(.5, 1., dfade);
+  #ifdef MOBILE_WATER
+    // Keep the standing waves, but avoid flipping between sky and riverbed
+    // as steep normals cross the view direction.
+    grad += rgrad * .34 * dfade;
+  #else
+    grad += rgrad * mix(.5, 1., dfade);
+  #endif
 
   vec2 flowDir = riverTangent(vBase.y);
   float fs = uFlowSpeed * (.3 + .7 * smoothstep(0., 4., -sd)) * (1. + 1.7 * rap);
@@ -275,6 +282,11 @@ void main(){
   vec4 d3 = texture2D(tDetail, (vBase - uWindOffset * 1.7).yx * .236 + .61);
   vec2 dgrad = (d0.rg - .5) * 1.1 + (d1.rg - .5) * .75 + (d2.rg - .5) * 1.3 + (d3.gr - .5) * .9;
   float chop = uChop * (.55 + .45 * sm) + rap * .3;
+  #ifdef MOBILE_WATER
+    // Use the longer wave bands for reflection and sunlight. Flowing
+    // high-frequency normals can move a highlight many pixels per frame.
+    grad += (d2.rg - .5) * chop * .65 * dfade;
+  #else
   grad += (dgrad + vec2(d2.b - .5, d3.b - .5) * .86) * chop * mix(.22, 1., dfade);
   // Short trains of capillary waves crossing the current. Their wavelength
   // and strength vary across wind patches instead of blurring the reflection.
@@ -284,6 +296,7 @@ void main(){
   vec2 capillary = texture2D(tDetail, rip * vec2(.075, .34) + vec2(.0,t*.049)).rg - .5;
   vec2 crosswind = texture2D(tDetail, mat2(.11,.083,-.04,.63) * rip - vec2(.01,t*.105)).rg - .5;
   grad += (capillary + .68 * crosswind) * vec2(.36,1.) * (.095 + .16 * warp.x) * dfade * sm;
+  #endif
   float micro = (d1.b - .5) + (d3.b - .5);
 
   // ripple simulation
@@ -294,7 +307,11 @@ void main(){
   vec4 rc = texture2D(tRipple, ruv);
   float rx = texture2D(tRipple, ruv + vec2(rtex, 0.)).r - texture2D(tRipple, ruv - vec2(rtex, 0.)).r;
   float rz = texture2D(tRipple, ruv + vec2(0., rtex)).r - texture2D(tRipple, ruv - vec2(0., rtex)).r;
-  grad += vec2(rx, rz) / (2. * uRipple.w) * redge;
+  vec2 simSlope = vec2(rx, rz) / (2. * uRipple.w) * redge;
+  #ifdef MOBILE_WATER
+    simSlope *= .075 / (.075 + length(simSlope));
+  #endif
+  grad += simSlope;
   float simFoam = rc.b * redge;
 
   vec2 wgrad;
@@ -311,10 +328,15 @@ void main(){
   float lateral = abs(crossHull);
   float edge = lateral - (.37 + .035 * sin(t * 1.7 + crossHull - aft * .65)) * max(aft, 0.) - .08 + dgrad.x * .07;
   float wake = uHullSpeed * smoothstep(0., .85, aft) * exp(-abs(edge) * 2.7 - max(aft - 3., 0.) * .45);
-  float phase = edge * 22. / (1. + .12 * max(aft, 0.)) + micro * 1.8 - t * 2.;
-  grad += wake * (beam * sign(crossHull) + axis * .38) * (.125 * sin(phase) + .063 * sin(phase * 2.15) + micro * .12);
   float stern = smoothstep(3.,4.2,aft) * exp(-max(aft-4.,0.)*.35 - lateral*lateral*1.7);
+  float phase = edge * 22. / (1. + .12 * max(aft, 0.)) + micro * 1.8 - t * 2.;
+  #ifdef MOBILE_WATER
+    grad += wake * (beam * sign(crossHull) + axis * .38) * .068 * sin(phase);
+    grad += uHullSpeed * stern * dgrad * .09;
+  #else
+  grad += wake * (beam * sign(crossHull) + axis * .38) * (.125 * sin(phase) + .063 * sin(phase * 2.15) + micro * .12);
   grad += uHullSpeed * stern * (dgrad * .28 + vec2(d0.b-.5, d2.b-.5) * .19);
+  #endif
   vec3 N = normalize(vec3(-grad.x, 1., -grad.y));
   vec3 Nv = (viewMatrix * vec4(N - vec3(0., 1., 0.), 0.)).xyz;
 
@@ -356,13 +378,23 @@ void main(){
   if (uHasReflection > .5) {
     vec4 rp = uTextureMatrix * vec4(vWorld.x, 0., vWorld.z, 1.);
     vec2 rUv = rp.xy / rp.w + Nv.xy * vec2(.38, 1.24) * (.44 / (1. + zs * .035));
+    #ifdef MOBILE_WATER
+      // Derive the mip from distance, not the rapidly changing UV slope.
+      float lod = .45 + smoothstep(5., 60., zs) * 1.25 + uRain * .75;
+      refl = textureLod(tReflect, clamp(rUv, .001, .999), lod).rgb;
+    #else
     float lodBias = uReflBlur + chop * 3. - 1.15 + uRain * 1.5;
     refl = texture2D(tReflect, clamp(rUv, .001, .999), lodBias).rgb;
+    #endif
   }
 
   /* ---------------- sun / moon glitter ---------------- */
   vec3 H = normalize(L + V);
   float nh = max(dot(N, H), 0.);
+  #ifdef MOBILE_WATER
+    // A single broad lobe instead of a field of subpixel flashes.
+    float spec = pow(nh, 115.) * 1.5;
+  #else
   float shin = mix(900., 180., clamp((chop - rap * .3) * 6. + uRain + rap * .5, 0., 1.));
   float spec = pow(nh, shin) * (shin + 8.) / 25.;
   // broken swift water: the sun path shatters into sparkles instead of a sheet
@@ -370,10 +402,15 @@ void main(){
   // Sub-pixel sparkle: jitter the normal with the micro height so far water glitters.
   float glint = pow(max(dot(normalize(N + vec3(micro * .16, 0., micro * .13)), H), 0.), shin * .35);
   spec += glint * smoothstep(.55, .95, micro + .62) * 2.2 * uGlitter;
+  #endif
   // Contact zones (rocks, banks, hull) have steep sim ripples: keep their glints sane.
   spec *= mix(.25, 1., smoothstep(.0, .35, thick0 * dist / zs));
   vec3 specCol = uLightColor * spec * (.055 + .29 * fres) * lightUp;
+  #ifdef MOBILE_WATER
+    specCol *= .62;
+  #else
   specCol *= mix(.09 + .91 * smoothstep(.12, .32, micro + dgrad.x * .28), .17, min(uReflBlur, 1.));
+  #endif
   // Soft ceiling: a sun path that glitters without one pixel feeding the whole bloom.
   float smax = max(max(specCol.r, specCol.g), specCol.b);
   specCol *= ${SPEC_MAX.toFixed(1)} / (${SPEC_MAX.toFixed(1)} + smax);
@@ -443,6 +480,10 @@ void main(){
   }
   float foamIn = wake * (.15 + .2 * d0.b) + contact * (.12 + .6 * rap) + lap * .095 + crestF * .8 + simFoam * 1.1 + wf + rstreak * .7 + rcap * .6;
   float foam = smoothstep(.42, .78, foamIn * (.55 + fnoise) + fnoise * .25 * min(foamIn * 4., 1.));
+  #ifdef MOBILE_WATER
+    // Broaden the transition on fast water so whitecaps fade in and out.
+    foam = mix(foam, .65 * smoothstep(.25, 1.05, foamIn * (.76 + fnoise * .5)), rap);
+  #endif
   vec3 foamCol = uFoamColor * (uAmbient + sunRad * (.15 + .85 * max(L.y, 0.)));
   // aerated swift water is milky; the eye of a whirlpool is a dark throat
   col = mix(col, foamCol * .7, rap * .1 * mix(1., .55, uNight));
@@ -499,13 +540,13 @@ export function createWater({ renderer, scene, camera, quality, env, pipeline })
     uWaterColor: { value: new THREE.Color(0.06, 0.3, 0.26) }, uAbsorb: { value: new THREE.Vector3(0.46, 0.19, 0.15) },
     uFoamColor: { value: new THREE.Color(0.92, 0.95, 0.96) },
     uHullSpeed: { value: 0 }, uHull: { value: new THREE.Vector4() }, uFlowSpeed: { value: 2.4 }, uChop: { value: 0.08 }, uRain: env.uniforms.uRain,
-    uHasReflection: { value: quality.reflection ? 1 : 0 }, uCaustics: { value: quality.caustics ? 1 : 0 },
-    uCrestFoam: { value: 0 }, uReflBlur: { value: quality.mobile || quality.level === 0 ? 1.2 : 0 }, uAmpTotal: { value: 0.05 }, uGlitter: { value: 1 },
+    uHasReflection: { value: quality.reflection ? 1 : 0 }, uCaustics: { value: quality.caustics ? (quality.mobile ? .25 : 1) : 0 },
+    uCrestFoam: { value: 0 }, uReflBlur: { value: quality.level === 0 ? 1.2 : 0 }, uAmpTotal: { value: 0.05 }, uGlitter: { value: 1 },
     uDebug: { value: Number(new URLSearchParams(location.search).get('wdebug')) || 0 },
   };
   const material = new THREE.ShaderMaterial({
     name: 'RiverWater', uniforms, vertexShader: VERT, fragmentShader: FRAG, fog: true,
-    defines: uniformsDebug() ? { WATER_DEBUG: 1 } : {},
+    defines: { ...(uniformsDebug() && { WATER_DEBUG: 1 }), ...(quality.mobile && { MOBILE_WATER: 1 }) },
     depthTest: true, depthWrite: true, transparent: false, toneMapped: false,
   });
   const mesh = new THREE.Mesh(geo, material);
@@ -698,7 +739,7 @@ export function createWater({ renderer, scene, camera, quality, env, pipeline })
       uniforms.uHull.value.set(focus.x, focus.z, forward.x, forward.z);
       uniforms.uChop.value = (0.082 + 0.2 * w.wind + 0.13 * w.rain + 0.17 * w.waves + 0.08 * Math.abs(w.windX) - 0.015 * w.fog) * calm;
       uniforms.uCrestFoam.value = saturate(w.waves * 1.3 + w.wind * 0.4);
-      uniforms.uGlitter.value = (quality.mobile ? .12 : 1) * (1 - 0.6 * env.overcast);
+      uniforms.uGlitter.value = 1 - 0.6 * env.overcast;
       const ws = 0.5 + 3.2 * env.wind.strength;
       uniforms.uWindOffset.value.x += env.wind.x * ws * wdt;
       uniforms.uWindOffset.value.y += env.wind.z * ws * wdt;

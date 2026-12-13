@@ -36,6 +36,14 @@ export const QUALITY_TIERS = Object.keys(TIERS);
 export function resolveQuality(name) {
   const mobile = typeof navigator !== 'undefined' &&
     (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && Math.min(screen.width, screen.height) < 820));
-  const pick = TIERS[name] ?? (mobile ? TIERS.low : TIERS.high);
+  const pick = TIERS[name] ?? (mobile ? TIERS.medium : TIERS.high);
+  // Keep the phone's geometry budget modest, but spend more pixels on
+  // the scene and its reflection. Low remains an explicit battery saver.
+  if (mobile && pick === TIERS.low) {
+    return { ...pick, mobile, renderScale: 1, reflectionScale: .45 };
+  }
+  if (mobile && pick === TIERS.medium) {
+    return { ...pick, mobile, pixelRatio: 1.5, reflectionScale: .6, bloom: false };
+  }
   return { ...pick, mobile };
 }

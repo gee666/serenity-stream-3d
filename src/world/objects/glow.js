@@ -93,7 +93,8 @@ void main(){
   float r2 = dot(vUv, vUv);
   float a = 0.;
   float over = 0.;
-  float m = vMode.x;
+  // Mode is an integer selector, even after varying interpolation.
+  float m = floor(vMode.x + .5);
   if (m == 0.) {
     a = exp(-r2 * (3.2 + vMode.w * 6.)) * (1. - smoothstep(.75, 1., r2));
     a += .6 * exp(-r2 * 40.) * vMode.w;
@@ -113,15 +114,23 @@ void main(){
     a = exp(-r2 * 3.) * (1. - smoothstep(.7, 1., r2)) * (.45 + .9 * n);
   } else if (m == 5.) {
     float t = vUv.y;
+    #ifdef STEADY_LIGHTS
+      float dash = .38;
+    #else
     // Ripples break the streak into shimmering dashes.
     float n = texture2D(uNoise, vec2(vW.x * .21 + vW.z * .07, vW.z * .21 - vW.x * .05) + vec2(0., uTime * .05)).r;
     float n2 = texture2D(uNoise, vW.xz * .9 + vec2(uTime * .11, -uTime * .07)).b;
     float dash = smoothstep(.35, .75, n * .7 + n2 * .5);
+    #endif
     float wid = mix(.25, 1., smoothstep(-.15, .4, t));
     a = exp(-vUv.x * vUv.x / (wid * wid) * 3.) * smoothstep(-.15, 0., t) * pow(max(0., 1. - t), 1.4) * (.25 + 1.2 * dash);
   } else {
     float t = vUv.y;
+    #ifdef STEADY_LIGHTS
+      float pulse = .35;
+    #else
     float pulse = pow(.5 + .5 * sin(t * vMode.w - uTime * 3. + vMode.z * 6.283), 3.);
+    #endif
     a = exp(-vUv.x * vUv.x * 5.) * smoothstep(0., .1, t) * smoothstep(1., .9, t) * (.3 + .7 * pulse) * mix(1., vK, .6);
   }
   a *= vColor.a;
@@ -158,6 +167,7 @@ export class SpriteBatch {
     const u = ctx.env.uniforms;
     this.material = new T.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, fog: true,
+      defines: ctx.quality.mobile ? { STEADY_LIGHTS: 1 } : {},
       uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]),
       transparent: true, depthWrite: false, depthTest: true,
       blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor,

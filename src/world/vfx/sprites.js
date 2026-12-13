@@ -91,7 +91,7 @@ void main() {
 const FRAG = /* glsl */ `
 #include <packing>
 uniform sampler2D uAtlas;
-uniform sampler2D uDepth;
+uniform highp sampler2D uDepth;
 uniform vec2 uInvRes;
 uniform float uNear;
 uniform float uFar;
@@ -149,6 +149,7 @@ export class SpritePool {
   constructor({ ctx, capacity, additive, atlas, shared, renderOrder = 0 }) {
     const THREE = ctx.THREE;
     this.ctx = ctx;
+    this.softLights = additive && ctx.quality.mobile;
     this.cap = capacity;
     this.n = 0;
     this.drawN = 0;
@@ -201,11 +202,12 @@ export class SpritePool {
     d[o + VX] = t.vx; d[o + VX + 1] = t.vy; d[o + VX + 2] = t.vz;
     d[o + AGE] = 0; d[o + LIFE] = Math.max(0.01, t.life);
     d[o + S0] = t.size0; d[o + S1] = t.size1;
-    d[o + CR] = t.r; d[o + CR + 1] = t.g; d[o + CR + 2] = t.b; d[o + CA] = t.a;
+    d[o + CR] = t.r; d[o + CR + 1] = t.g; d[o + CR + 2] = t.b; d[o + CA] = this.softLights ? .45 * t.a : t.a;
     d[o + CELL_] = t.cell; d[o + MODE_] = t.mode; d[o + ROT] = t.rot; d[o + ROTV] = t.rotV;
     d[o + DRAG] = t.drag; d[o + GRAV] = t.grav; d[o + FLAGS] = t.flags; d[o + LIT] = t.lit;
     d[o + STRETCH] = t.stretch; d[o + SEED] = Math.random(); d[o + SWIRL] = t.swirl;
-    d[o + FIN] = t.fadeIn; d[o + SPARK] = t.sparkle; d[o + FOUT] = t.fadeOut;
+    d[o + FIN] = this.softLights ? Math.max(.18, t.fadeIn) : t.fadeIn;
+    d[o + SPARK] = this.softLights ? 0 : t.sparkle; d[o + FOUT] = t.fadeOut;
     return i;
   }
 

@@ -63,7 +63,7 @@ export function createLandmarks(ctx, glow) {
     fNormal: `metalnessFactor = lmC == 5. ? .85 : 0.;
       normal = roBump(-vViewPosition, normal, lmN * (lmC == 1. ? .022 : lmC == 4. ? .018 : lmC == 0. ? .008 : .003), faceDirection);`,
     fEmis: `
-      float lmF = .86 + .09 * sin(uTime * 9.3 + vWP.x * 3.1) + .06 * sin(uTime * 23.7 + vWP.z * 5.3);
+      float lmF = .86 ${ctx.quality.mobile ? '' : '+ .09 * sin(uTime * 9.3 + vWP.x * 3.1) + .06 * sin(uTime * 23.7 + vWP.z * 5.3)'};
       totalEmissiveRadiance += vec3(1., .55, .22) * vInfo.y * uLamp * lmF * (lmC == 3. ? 1. : .5);
       if (lmC == 3. || lmC == 9.) totalEmissiveRadiance += diffuseColor.rgb * .03;`,
   }, lu, 'landmark');
@@ -236,7 +236,7 @@ export function createLandmarks(ctx, glow) {
     if (!L.length || Math.abs(rec.z - cam.z) > 260) return;
     for (let i = 0; i < L.length; i += 5) {
       const x = L[i], y = L[i + 1], z = L[i + 2], s = L[i + 3];
-      const f = lit * (0.9 + 0.06 * Math.sin(t * 8.1 + x * 3) + 0.04 * Math.sin(t * 21 + z * 5));
+      const f = lit * (ctx.quality.mobile ? 0.9 : 0.9 + 0.06 * Math.sin(t * 8.1 + x * 3) + 0.04 * Math.sin(t * 21 + z * 5));
       glow.add(x, y, z, 0.5 * s, 0.5 * s, 1.5 * f, 0.75 * f, 0.28 * f, 1, GLOW, 0, 0, 0.6);
       glow.add(x, y, z, 2.0 * s, 2.0 * s, 0.12 * f, 0.055 * f, 0.02 * f, 1, GLOW);
       if (L[i + 4] > 0) {

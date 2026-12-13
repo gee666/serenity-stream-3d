@@ -93,7 +93,7 @@ export function createLantern(ctx, mats, tipPos) {
     const want = Math.max(sm(0.1, 0.8, env.dusk) * 0.85, sm(0.05, 0.6, env.night)) * (1 - (boat.spirit ?? 0));
     lit += (want - lit) * Math.min(1, dt * 1.5 + frame.dtRaw * 0.5);
     const t = frame.time;
-    const flick = 1 + 0.07 * Math.sin(t * 12.7) + 0.045 * Math.sin(t * 23.1 + 1.3) + 0.03 * Math.sin(t * 41.7 + 0.4);
+    const flick = ctx.quality.mobile ? 1 : 1 + 0.07 * Math.sin(t * 12.7) + 0.045 * Math.sin(t * 23.1 + 1.3) + 0.03 * Math.sin(t * 41.7 + 0.4);
     mats.paper.emissiveIntensity = lit * 1.5 * flick;
     light.intensity = lit * 3.2 * flick;
     light.visible = lit > 0.01;
