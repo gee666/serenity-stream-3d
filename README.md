@@ -2,9 +2,11 @@
 
 Steer a wooden boat through a mountain valley. Swing your net for butterflies, follow chains of spirit lights, and find a line through the rapids. Choose a short journey to a landing or see how far you can go on the endless river.
 
-**[Play in your browser](https://gee666.github.io/serenity-stream-3d/)** · [Watch the trailer](https://gee666.github.io/serenity-stream-3d/trailer.mp4)
+**[Play in your browser](https://gee666.github.io/serenity-stream-3d/)** · [Watch the cinematic trailer · 0:54](https://gee666.github.io/serenity-stream-3d/trailer.mp4?film=2)
 
-[![Watch the Serenity Stream 3D trailer: a lantern boat glides past a red gate in the morning mist](docs/trailer.jpg)](https://gee666.github.io/serenity-stream-3d/trailer.mp4)
+[![Watch the Serenity Stream 3D film: a small wooden boat among floating lanterns at dusk](docs/trailer.jpg)](https://gee666.github.io/serenity-stream-3d/trailer.mp4?film=2)
+
+The film follows a butterfly from a lotus blossom to a river lit by lanterns. It was staged in the game's 3D world with custom camera moves and an original score.
 
 ## Controls
 
