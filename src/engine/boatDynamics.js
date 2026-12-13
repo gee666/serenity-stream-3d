@@ -124,7 +124,13 @@ export function createBoatDynamics({ scene, water }) {
       water.addWake(bx + right.x * 0.2, bz + right.z * 0.2, 0.3, 0.42 * k + 0.05, 0.5 * k);
       water.addWake(bx - right.x * 0.2, bz - right.z * 0.2, 0.3, 0.42 * k + 0.05, 0.5 * k);
       water.addWake(px, pz, 0.62, -0.42 * k - 0.04, 0);
-      water.addWake(px - fwd.x * 2.2, pz - fwd.z * 2.2, 0.45, -0.3 * k, 0.55 * k + 0.25 * scrape);
+      // Shear off both quarters rather than painting a straight foam trail.
+      for (const side of [-1, 1]) {
+        const eddy = Math.sin(pz * 2.6 + side * 1.2);
+        const offset = side * (.46 + .14 * eddy);
+        water.addWake(px - fwd.x * 1.98 + right.x * offset, pz - fwd.z * 1.98 + right.z * offset,
+          .37 + .09 * eddy, -.19 * k, (.17 + .08 * eddy) * k + .14 * scrape);
+      }
       if (sinkT > 0.05 && sinkT < 0.95) water.addWake(px, pz, 1.0, 0.5 * Math.sin(sinkT * 40), 0.9);
     }
   }

@@ -257,7 +257,7 @@ export function createScatter(ctx, variantId, landmarkClearance = null) {
           const x = world(zj, s, side);
           const y = H(x, zj);
           const cat = vnoise(zz * 0.05, side * 5) > 0.58;
-          add(cat ? 'cattail' : 'reed', x, Math.max(y, -1.1), zj, R() * 6.283, 0.8 + R() * 0.5, 0.75 + R() * 0.45 + (y < 0 ? -y * 0.5 : 0), col(R, 0.1));
+          add(cat ? 'cattail' : 'reed', x, Math.max(y, -1.1), zj, R() * 6.283, 0.68 + R() * 0.68, 0.42 + R() * 0.72 + (y < 0 ? -y * 0.5 : 0), col(R, 0.1));
         }
       }
 

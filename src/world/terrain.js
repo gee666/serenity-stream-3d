@@ -28,7 +28,7 @@ export async function create(ctx) {
     } catch { return false; }
   };
   const dressing = createDressing(ctx, detailTex, chunks, ground.uniforms.uTintLand, blocked);
-  const backdrop = createBackdrop(ctx);
+  const backdrop = await createBackdrop(ctx);
 
   let version = -1;
   function rebuild() {

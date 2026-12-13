@@ -43,6 +43,13 @@ export function createLandmarks(ctx, glow) {
       float lmN = roTri(uNoise, vWP, lmNn, .8) * .55 + roTri(uNoise, vWP, lmNn, 3.1) * .45;
       float lmV = lmC == 1. ? .66 + .68 * lmN : (lmC == 2. || lmC == 6.) ? .94 + .12 * lmN : lmC == 7. ? .9 + .2 * lmN : .76 + .48 * lmN;
       diffuseColor.rgb *= lmV;
+      if (lmC == 2.) {
+        // Weathered vermilion lacquer: bleached sunward faces and exposed grain.
+        float grain = texture2D(uNoise, vec2(dot(vWP.xz,vec2(2.8,3.2)),vWP.y * .31)).g;
+        float worn = smoothstep(.46,.72,.45 * grain + .55 * lmN + .12 * lmNn.y);
+        diffuseColor.rgb = mix(diffuseColor.rgb * .71, vec3(.15,.079,.04),worn * .79);
+        diffuseColor.rgb *= .59 + grain * .77;
+      }
       if (lmC == 1. || lmC == 8. || lmC == 4.) {
         float mo = smoothstep(.45, .85, lmNn.y) * smoothstep(.42, .7, texture2D(uNoise, vWP.xz * .31).r * .7 + lmN * .3);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.075, .11, .03), mo * (lmC == 1. ? .75 : .35));

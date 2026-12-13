@@ -249,7 +249,7 @@ const FRAG_SURFACE = /* glsl */ `
   gAlb *= mix(1., .7, uWetness * (1. - wetBand));
   gRough = mix(gRough, .5 + pebMask * .1, wetBand * smoothstep(-.3, .05, P.y));
   gRough = mix(gRough, .42 + tGrass * .25, uWetness * (1. - wetBand));
-  gRough = mix(gRough, .1, film);
+  gRough = mix(gRough, .44 + .19 * nC.g, film);
   gRough = P.y < -.3 ? .6 : gRough;
 
   // vegetation and dry soil scatter little specular; wet surfaces keep full Fresnel

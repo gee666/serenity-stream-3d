@@ -215,6 +215,8 @@ uniform vec4 uRipple;
 uniform mat4 uTextureMatrix;
 uniform vec3 uLightDir, uLightColor, uAmbient, uSkyZenith, uSkyHorizon, uWaterColor, uAbsorb, uFoamColor;
 uniform int uDebug;
+uniform vec4 uHull;
+uniform float uHullSpeed;
 uniform float uFlowSpeed, uChop, uRain, uHasReflection, uCaustics, uCrestFoam, uReflBlur, uAmpTotal, uNight, uGlitter;
 varying vec3 vWorld;
 varying vec2 vBase;
@@ -273,7 +275,15 @@ void main(){
   vec4 d3 = texture2D(tDetail, (vBase - uWindOffset * 1.7).yx * .236 + .61);
   vec2 dgrad = (d0.rg - .5) * 1.1 + (d1.rg - .5) * .75 + (d2.rg - .5) * 1.3 + (d3.gr - .5) * .9;
   float chop = uChop * (.55 + .45 * sm) + rap * .3;
-  grad += dgrad * chop * mix(.22, 1., dfade);
+  grad += (dgrad + vec2(d2.b - .5, d3.b - .5) * .86) * chop * mix(.22, 1., dfade);
+  // Short trains of capillary waves crossing the current. Their wavelength
+  // and strength vary across wind patches instead of blurring the reflection.
+  vec2 breeze = vBase - uWindOffset * .34;
+  vec2 warp = texture2D(uNoise, breeze * .055).rg;
+  vec2 rip = breeze + (warp - .5) * .71 + (d2.rg - .5) * .31;
+  vec2 capillary = texture2D(tDetail, rip * vec2(.075, .34) + vec2(.0,t*.049)).rg - .5;
+  vec2 crosswind = texture2D(tDetail, mat2(.11,.083,-.04,.63) * rip - vec2(.01,t*.105)).rg - .5;
+  grad += (capillary + .68 * crosswind) * vec2(.36,1.) * (.095 + .16 * warp.x) * dfade * sm;
   float micro = (d1.b - .5) + (d3.b - .5);
 
   // ripple simulation
@@ -291,6 +301,20 @@ void main(){
   float funnel = whirlFunnel(vBase, wgrad);
   grad += wgrad;
 
+  // Hull-local bow waves diverge behind the stem. Modulate the phase
+  // with advected detail so the crests break up downstream.
+  vec2 rel = vWorld.xz - uHull.xy;
+  vec2 axis = normalize(uHull.zw + vec2(.00001));
+  vec2 beam = vec2(-axis.y, axis.x);
+  float aft = 1.85 - dot(rel, axis);
+  float crossHull = dot(rel, beam);
+  float lateral = abs(crossHull);
+  float edge = lateral - (.37 + .035 * sin(t * 1.7 + crossHull - aft * .65)) * max(aft, 0.) - .08 + dgrad.x * .07;
+  float wake = uHullSpeed * smoothstep(0., .85, aft) * exp(-abs(edge) * 2.7 - max(aft - 3., 0.) * .45);
+  float phase = edge * 22. / (1. + .12 * max(aft, 0.)) + micro * 1.8 - t * 2.;
+  grad += wake * (beam * sign(crossHull) + axis * .38) * (.125 * sin(phase) + .063 * sin(phase * 2.15) + micro * .12);
+  float stern = smoothstep(3.,4.2,aft) * exp(-max(aft-4.,0.)*.35 - lateral*lateral*1.7);
+  grad += uHullSpeed * stern * (dgrad * .28 + vec2(d0.b-.5, d2.b-.5) * .19);
   vec3 N = normalize(vec3(-grad.x, 1., -grad.y));
   vec3 Nv = (viewMatrix * vec4(N - vec3(0., 1., 0.), 0.)).xyz;
 
@@ -331,8 +355,8 @@ void main(){
   vec3 refl = skyRefl;
   if (uHasReflection > .5) {
     vec4 rp = uTextureMatrix * vec4(vWorld.x, 0., vWorld.z, 1.);
-    vec2 rUv = rp.xy / rp.w + Nv.xy * vec2(.55, 1.25) * (.42 / (1. + zs * .035));
-    float lodBias = uReflBlur + chop * 9. + uRain * 1.5;
+    vec2 rUv = rp.xy / rp.w + Nv.xy * vec2(.38, 1.24) * (.44 / (1. + zs * .035));
+    float lodBias = uReflBlur + chop * 3. - 1.15 + uRain * 1.5;
     refl = texture2D(tReflect, clamp(rUv, .001, .999), lodBias).rgb;
   }
 
@@ -348,7 +372,8 @@ void main(){
   spec += glint * smoothstep(.55, .95, micro + .62) * 2.2 * uGlitter;
   // Contact zones (rocks, banks, hull) have steep sim ripples: keep their glints sane.
   spec *= mix(.25, 1., smoothstep(.0, .35, thick0 * dist / zs));
-  vec3 specCol = uLightColor * spec * (.25 + .75 * fres) * lightUp;
+  vec3 specCol = uLightColor * spec * (.055 + .29 * fres) * lightUp;
+  specCol *= .09 + .91 * smoothstep(.12, .32, micro + dgrad.x * .28);
   // Soft ceiling: a sun path that glitters without one pixel feeding the whole bloom.
   float smax = max(max(specCol.r, specCol.g), specCol.b);
   specCol *= ${SPEC_MAX.toFixed(1)} / (${SPEC_MAX.toFixed(1)} + smax);
@@ -356,6 +381,9 @@ void main(){
   // Light scattering through thin crests facing away from the light.
   float sss = pow(max(dot(V, -L) * .5 + .5, 0.), 3.) * clamp(hgt / max(uAmpTotal, .02) * .5 + .5, 0., 1.) * clamp(uAmpTotal * 4., 0., 1.);
   vec3 col = mix(refr + uWaterColor * sunRad * sss * 1.6, refl, fres) + specCol;
+
+  float hullDistance = length(vec2(crossHull / .69, (aft - 1.95) / 2.04));
+  col *= 1. - .68 * (1. - smoothstep(.72, 1.55, hullDistance));
 
   /* ---------------- foam ---------------- */
   vec2 fuv0 = a0 * .31, fuv1 = a1 * .31;
@@ -413,7 +441,7 @@ void main(){
     rstreak = smoothstep(.6, .84, s1 * .62 + s2 * .5) * (.45 + 1.1 * lace * dfade + .55 * (1. - dfade));
     rstreak = mix(rstreak, .3, 1. - dfade) * rap;
   }
-  float foamIn = contact * (.3 + .45 * rap) + lap * .2 + crestF * .8 + simFoam * 1.1 + wf + rstreak * .7 + rcap * .6;
+  float foamIn = wake * (.15 + .2 * d0.b) + contact * (.12 + .6 * rap) + lap * .095 + crestF * .8 + simFoam * 1.1 + wf + rstreak * .7 + rcap * .6;
   float foam = smoothstep(.42, .78, foamIn * (.55 + fnoise) + fnoise * .25 * min(foamIn * 4., 1.));
   vec3 foamCol = uFoamColor * (uAmbient + sunRad * (.15 + .85 * max(L.y, 0.)));
   // aerated swift water is milky; the eye of a whirlpool is a dark throat
@@ -423,7 +451,7 @@ void main(){
   col = mix(col, foamCol * mix(1., .5, uNight), foam * mix(.9, .7, uNight));
 
   // Soft waterline against banks, rocks and the hull.
-  col = mix(texture2D(tScene, suv).rgb, col, smoothstep(.0, .05, thick0 * dist / zs));
+  col = mix(texture2D(tScene, suv).rgb, col, smoothstep(.0, .22, thick0 * dist / zs));
   gl_FragColor = vec4(col, 1.);
   #include <fog_fragment>
   #ifdef WATER_DEBUG
@@ -470,7 +498,7 @@ export function createWater({ renderer, scene, camera, quality, env, pipeline })
     uSkyZenith: env.uniforms.uSkyZenith, uSkyHorizon: env.uniforms.uSkyHorizon, uNight: env.uniforms.uNight,
     uWaterColor: { value: new THREE.Color(0.06, 0.3, 0.26) }, uAbsorb: { value: new THREE.Vector3(0.46, 0.19, 0.15) },
     uFoamColor: { value: new THREE.Color(0.92, 0.95, 0.96) },
-    uFlowSpeed: { value: 2.4 }, uChop: { value: 0.08 }, uRain: env.uniforms.uRain,
+    uHullSpeed: { value: 0 }, uHull: { value: new THREE.Vector4() }, uFlowSpeed: { value: 2.4 }, uChop: { value: 0.08 }, uRain: env.uniforms.uRain,
     uHasReflection: { value: quality.reflection ? 1 : 0 }, uCaustics: { value: quality.caustics ? 1 : 0 },
     uCrestFoam: { value: 0 }, uReflBlur: { value: 0 }, uAmpTotal: { value: 0.05 }, uGlitter: { value: 1 },
     uDebug: { value: Number(new URLSearchParams(location.search).get('wdebug')) || 0 },
@@ -650,7 +678,8 @@ export function createWater({ renderer, scene, camera, quality, env, pipeline })
      * @param focus   world position the detailed region follows (the boat)
      * @param forward unit view/boat forward in XZ ({x, z})
      */
-    update(frame, focus, forward) {
+    update(frame, focus, forward, relativeSpeed) {
+      uniforms.uHullSpeed.value = Math.min(1, relativeSpeed / 6);
       const wdt = frame.wdt;
       frameDt = Math.max(wdt, 1e-4);
       time += wdt;
@@ -666,7 +695,8 @@ export function createWater({ renderer, scene, camera, quality, env, pipeline })
         total += WAVES[i].amp;
       }
       uniforms.uAmpTotal.value = total;
-      uniforms.uChop.value = (0.05 + 0.2 * w.wind + 0.13 * w.rain + 0.17 * w.waves + 0.08 * Math.abs(w.windX) - 0.015 * w.fog) * calm;
+      uniforms.uHull.value.set(focus.x, focus.z, forward.x, forward.z);
+      uniforms.uChop.value = (0.082 + 0.2 * w.wind + 0.13 * w.rain + 0.17 * w.waves + 0.08 * Math.abs(w.windX) - 0.015 * w.fog) * calm;
       uniforms.uCrestFoam.value = saturate(w.waves * 1.3 + w.wind * 0.4);
       uniforms.uGlitter.value = 1 - 0.6 * env.overcast;
       const ws = 0.5 + 3.2 * env.wind.strength;

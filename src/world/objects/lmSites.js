@@ -269,12 +269,23 @@ function siteHut(b, g, L, R) {
   const ru0 = 0.55, ru1 = u1 - 0.05, wh = 1.75;
   b.box(0.06, wh, w1 - w0 - 0.2, ru1, fy + wh / 2, 0, 0, 0, 0, C.woodOld, MAT.WOOD);
   for (const w of [w0 + 0.13, w1 - 0.13]) b.box(ru1 - ru0, wh, 0.06, (ru0 + ru1) / 2, fy + wh / 2, w, 0, 0, 0, C.woodOld, MAT.WOOD);
+  // Overlapping weatherboards, corner posts and sill beams.
+  for (const side of [-1, 1]) {
+    const z = side * 1.61;
+    for (let i = 0; i < 13; i++) {
+      b.box(ru1 - ru0, .134, .043, 1.7, fy + (i + .5) * wh / 13, z, side * .12, 0, 0, C.woodOld, MAT.WOOD, { jitter: .62 });
+    }
+    for (const x of [ru0, 1.7, ru1]) b.box(.105, wh, .13, x, fy + wh / 2, z, 0, 0, 0, C.woodDark, MAT.WOOD);
+    for (const y of [fy, fy + wh]) b.box(3.4, .15, .16, 1.3, y, z, 0, 0, 0, C.woodDark, MAT.WOOD);
+    b.rod([-.24, fy - .85, z], [.65, fy, z], .061, .063, 6, C.woodOld, MAT.WOOD);
+  }
+  for (const w of [-1.55, -.45, .34, 1.35, 1.55]) b.box(.12, wh, .09, ru0 - .055, fy + wh / 2, w, 0, 0, 0, C.woodDark, MAT.WOOD);
   // front wall with a shoji window and an open doorway
   b.box(0.06, wh, 1.1, ru0, fy + wh / 2, -1.0, 0, 0, 0, C.woodOld, MAT.WOOD);
   b.box(0.06, 0.55, 2.0, ru0, fy + wh - 0.27, 0.45, 0, 0, 0, C.woodOld, MAT.WOOD);
   b.box(0.06, 0.6, 2.0, ru0, fy + 0.3, 0.45, 0, 0, 0, C.woodOld, MAT.WOOD);
   b.box(0.03, 0.6, 0.9, ru0 - 0.01, fy + 0.9, 0.85, 0, 0, 0, C.paper, MAT.PAPER, { glow: 1.1 });
-  if (b.hi) for (let k = 0; k < 4; k++) b.box(0.04, 0.6, 0.02, ru0 - 0.03, fy + 0.9, 0.45 + k * 0.27, 0, 0, 0, C.woodDark, MAT.WOOD);
+  for (let k = 0; k < 4; k++) b.box(0.06, 0.6, 0.04, ru0 - 0.05, fy + 0.9, 0.45 + k * 0.27, 0, 0, 0, C.woodDark, MAT.WOOD);
   b.box(0.04, 0.02, 0.9, ru0 - 0.03, fy + 0.9, 0.85, 0, 0, 0, C.woodDark, MAT.WOOD);
   b.box(0.02, 1.2, 0.5, ru0 + 0.03, fy + 0.62, 0.0, 0, 0, 0, C.paper, MAT.PAPER, { glow: 0.6 });
   lampAt(L, [ru0 - 0.1, fy + 0.9, 0.85], 1.3, 1);
@@ -285,6 +296,12 @@ function siteHut(b, g, L, R) {
   // thatched gable roof, ridge along the shore
   const cx = (u0 + u1) / 2 + 0.2;
   gable(b, cx, w0, w1, fy + wh, fy + wh + 1.1, (u1 - u0) / 2 - 0.1, C.thatch, MAT.STRAW, 0.22, 0.4);
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 48; i++) {
+      const z = -2.08 + i * .088;
+      b.rod([cx, fy + wh + 1.18, z], [cx + s * (1.92 + R() * .07), fy + wh - .17, z], .078, .1, 6, C.thatch, MAT.STRAW, { jitter: .56 });
+    }
+  }
   b.box(0.3, 0.16, w1 - w0 + 0.9, cx, fy + wh + 1.18, 0, 0, 0, 0, C.woodDark, MAT.WOOD);
   for (let k = -1; k <= 1; k++) b.box(0.42, 0.08, 0.08, cx, fy + wh + 1.25, k * 0.9, 0, 0, 0, C.woodDark, MAT.WOOD);
   // lantern on the corner post and a wind chime

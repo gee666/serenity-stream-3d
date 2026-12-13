@@ -132,6 +132,9 @@ void main(){
   float fogAmt = clamp((uFogDensity - .003) * 190., 0., 1.);
   vec3 hazeC = mix(mix(uFogColor, uSkyHorizon, .4), uFogColor, fogAmt) + uSunColor * sunF * .05;
   float h = haze + (1. - haze) * fogAmt;
+  // Fold light across spurs, fading into low cloud at the base.
+  h += (.34 + .22 * nG.b) * (1. - smoothstep(.3, 1.1, vV)) * (1. - h);
+  col *= .6 + .8 * nG.r + .36 * (nF.b - .5);
   // valley mist: banks lying low between the ridges with a soft, uneven top
   float mistTop = .3 + .22 * texture2D(uNoise, vec2(u / 380. + uTime * .0006, .37)).r + .12 * far;
   float mist = (1. - smoothstep(mistTop * .35, mistTop, vV)) * (.55 + .35 * nM.a);
@@ -211,7 +214,7 @@ function makeTemple(B) {
 
 /* ---------------- build ---------------- */
 
-export function createBackdrop(ctx) {
+export async function createBackdrop(ctx) {
   const { scene, env, boat } = ctx;
   const U = env.uniforms;
   const pos = [], nrm = [], aV = [], aL = [], aU = [], aK = [], idx = [];
@@ -220,7 +223,7 @@ export function createBackdrop(ctx) {
   const ridgeTops = [];
 
   LAYERS_DEF.forEach((L, li) => {
-    const SEG = L.seg;
+    const SEG = L.seg * 2;
     const heights = new Float32Array(SEG + 1);
     let maxH = 0;
     for (let i = 0; i <= SEG; i++) {
@@ -230,7 +233,7 @@ export function createBackdrop(ctx) {
       const f = fbm(cx * 2.3 + 5, cz * 2.3, 3);
       const peaks = Math.pow(r, 1.6 + li * 0.18);
       const treeline = li < 2 ? (fbm(cx * 45, cz * 45, 2) - 0.5) * (li === 0 ? 5 : 3) : 0;
-      heights[i] = L.base + L.amp * (0.25 * f + 0.75 * peaks) + treeline;
+      heights[i] = (L.base + L.amp * (0.33 * f + 0.31 * peaks + 0.22 * fbm(cx * 9, cz * 9, 5)) + treeline) * (li < 2 ? .48 : .22);
       maxH = Math.max(maxH, heights[i]);
     }
     heights[SEG] = heights[0];
@@ -292,7 +295,7 @@ export function createBackdrop(ctx) {
     let best = theta, bestH = -1;
     for (let k = -12; k <= 12; k++) {
       const th = theta + (k / 12) * 0.07;
-      const i = Math.round((((th / (Math.PI * 2)) % 1 + 1) % 1) * L.seg);
+      const i = Math.round((((th / (Math.PI * 2)) % 1 + 1) % 1) * (top.heights.length - 1));
       if (top.heights[i] > bestH) { bestH = top.heights[i]; best = th; }
     }
     const B = { pos: [], nrm: [], kind: [], idx: [] };
@@ -344,12 +347,36 @@ export function createBackdrop(ctx) {
   mesh.matrixAutoUpdate = false;
   scene.add(mesh);
 
+  // A distant cylindrical relief layer behind the procedural foothills.
+  const range = await new THREE.TextureLoader().loadAsync(import.meta.env.BASE_URL + 'textures/range.webp');
+  range.colorSpace = THREE.SRGBColorSpace;
+  range.wrapS = THREE.MirroredRepeatWrapping;
+  const skyline = new THREE.Mesh(new THREE.CylinderGeometry(1980, 1980, 880, 128, 1, true), new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    uniforms: { panorama: { value: range }, haze: U.uFogColor, density: U.uFogDensity, night: U.uNight, sun: U.uSunColor },
+    vertexShader: `varying vec2 vUv;
+      void main(){ vUv = vec2(uv.x * 4. + .55, uv.y); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
+    fragmentShader: `varying vec2 vUv;
+      uniform sampler2D panorama;
+      uniform vec3 haze, sun;
+      uniform float density, night;
+      void main(){
+        vec4 rock = texture2D(panorama,vUv);
+        if(rock.a < .55) discard;
+        vec3 light = mix(vec3(.76) + sun * .09,vec3(.04,.08,.16),night);
+        float air = clamp(.13 + .78 * exp(-vUv.y * 4.) + (density - .003) * 105., .06, 1.);
+        gl_FragColor = vec4(mix(rock.rgb * light, haze, air),1.);
+      }`,
+  }));
+  scene.add(skyline);
+
   return {
     mesh,
     update() {
       mesh.position.set(boat.position.x, 0, boat.position.z);
       mesh.updateMatrix();
+      skyline.position.set(boat.position.x, 352, boat.position.z);
     },
-    dispose() { scene.remove(mesh); geo.dispose(); mat.dispose(); },
+    dispose() { scene.remove(mesh, skyline); skyline.geometry.dispose(); skyline.material.dispose(); range.dispose(); geo.dispose(); mat.dispose(); },
   };
 }

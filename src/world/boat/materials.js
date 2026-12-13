@@ -65,6 +65,14 @@ const WOOD_COLOR = /* glsl */`
     float bleach = smoothstep(0.55, 0.97, up) * (0.55 + 0.45 * nz.r) * 0.2 * (1.0 - ext * 0.5);
     float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum) * vec3(1.18, 1.12, 1.02) + vec3(0.03, 0.026, 0.02), bleach);
+    // Sun-silvered fibres on exposed boards; the recessed floor and the
+    // undersides of the thwarts get very little skylight.
+    vec2 fibreUV = vec2(lp.x + lp.z, lp.y * 9. + lp.x * up * 6.);
+    float fibre = texture2D(uNoise, fibreUV * .51).g;
+    float wear = smoothstep(.32,.76, fibre * .52 + nz2.b * .48);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum) * vec3(1.21,1.16,1.07), .26 + .56 * wear);
+    diffuseColor.rgb *= (.68 + .55 * wear) * mix(.65,1.06,smoothstep(-.02,.49,lp.y));
+    diffuseColor.rgb *= 1. - .21 * (1. - ext) * (1. - up);
     // darker oiled / handled patches
     diffuseColor.rgb *= 1.0 - 0.16 * smoothstep(0.5, 0.78, nz.g);
     // waterline: wet dark below, green trace, tide mark

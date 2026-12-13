@@ -10,7 +10,7 @@ import { riverCenter, terrainHeight } from './riverGeo.js';
 import { damp, saturate, vnoise } from './noise.js';
 
 export const CAMERA_MODES = ['first', 'chase', 'cinematic', 'top', 'bow'];
-const FOV = { first: 72, chase: 56, cinematic: 42, top: 46, bow: 82 };
+const FOV = { first: 72, chase: 49, cinematic: 42, top: 46, bow: 62 };
 
 export function createCameraRig({ camera, water, onChange }) {
   const pos = new THREE.Vector3(), quat = new THREE.Quaternion();
@@ -18,7 +18,7 @@ export function createCameraRig({ camera, water, onChange }) {
   const tgt = new THREE.Vector3(), tmp = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   const m = new THREE.Matrix4(), e = new THREE.Euler(0, 0, 0, 'YXZ'), q2 = new THREE.Quaternion();
   const look = { yaw: 0, pitch: 0, idle: 99 };
-  const chase = { yaw: 0, dist: 7.2, height: 2.7, init: false, p: new THREE.Vector3() };
+  const chase = { yaw: 0, dist: 7.2, height: 2.35, init: false, p: new THREE.Vector3() };
   let orbitA = 0.6, blend = 1, fromFov = 60, fov = 60, shakeT = 0, bobT = 0;
 
   const rig = {
@@ -76,7 +76,7 @@ export function createCameraRig({ camera, water, onChange }) {
     const rapid = sim?.extras?.rapid ?? 0; // swift water widens the view
 
     if (rig.mode === 'first' || rig.mode === 'bow') {
-      const eye = rig.mode === 'first' ? HULL.eye : { x: 0, y: 0.5, z: HULL.bowZ + 0.12 };
+      const eye = rig.mode === 'first' ? HULL.eye : { x: 0, y: 0.76, z: HULL.bowZ - 0.34 };
       bobT += dt;
       // Head is carried by the hull but keeps most of its own horizon.
       tmp.set(eye.x, eye.y, eye.z).applyQuaternion(boat.quaternion).add(B);

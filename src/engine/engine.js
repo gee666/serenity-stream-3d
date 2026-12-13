@@ -285,7 +285,7 @@ export async function createEngine({ canvas, uiRoot, params = {} }) {
     boat.update(frame, sim);
     focus.copy(boat.position);
     env.update(frame, sim, focus, boat.forward);
-    water.update(frame, focus, boat.forward);
+    water.update(frame, focus, boat.forward, boat.relSpeed);
     for (const m of modules) {
       try { m.api.update?.(frame); } catch (err) {
         if (!m.failed) { m.failed = true; console.error(`[module ${m.name}] update failed`, err); showErrors([`${m.name} (update): ${err?.message ?? err}`]); }

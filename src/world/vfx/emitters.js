@@ -260,7 +260,7 @@ export function createEmitters(fx) {
     if (sd.y < 0.03 || env.night > 0.5) return;
     const amt = sat(env.weather.sun * 1.3 + 0.25 * (1 - env.overcast)) * (1 - env.overcast * 0.8) * sat(sd.y * 8);
     if (amt < 0.03) return;
-    acc.glint += dt * 160 * amt * dens;
+    acc.glint += dt * 70 * amt * dens;
     const cp = camera.position;
     const el = Math.asin(Math.min(1, sd.y));
     const az = Math.atan2(sd.x, sd.z);
@@ -276,7 +276,7 @@ export function createEmitters(fx) {
       if (riverGeo.shoreDistance(x, z) > -0.6) continue;
       prep(T, CELL.GLINT, MODE.BILL, 0);
       T.x = x; T.y = water.heightAt(x, z) + 0.02; T.z = z;
-      T.life = 0.1 + rand() * 0.25; T.size0 = 0.04 + dist * 0.006; T.size1 = T.size0 * 1.3;
+      T.life = 0.1 + rand() * 0.25; T.size0 = 0.012 + dist * 0.002; T.size1 = T.size0 * 1.3;
       const k = 0.9 + rand() * 0.8;
       T.r = sc.r * k; T.g = sc.g * k; T.b = sc.b * k; T.a = 1; T.fadeIn = 0.3; T.fadeOut = 0.45;
       X.emit(T);

@@ -127,7 +127,7 @@ export function createMist(ctx, shared) {
       const p = env.phase;
       const dp = Math.min(p, 5 - p);
       const dawn = 1 - Math.min(1, Math.max(0, (dp - 0.15) / 0.85));
-      const target = Math.min(1, Math.max(dawn * dawn * (3 - 2 * dawn), env.weather.fog * 1.15, 0.12 * env.night + 0.08 * env.dusk, 0.3 * env.weather.rain));
+      const target = Math.min(1, Math.max(0.63 * dawn * dawn * (3 - 2 * dawn), env.weather.fog * 1.15, 0.12 * env.night + 0.08 * env.dusk, 0.3 * env.weather.rain));
       amount += (target - amount) * Math.min(1, frame.dtRaw * 0.5);
       uniforms.uAmount.value = amount;
       mesh.visible = amount > 0.01;

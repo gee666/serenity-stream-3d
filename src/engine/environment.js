@@ -13,8 +13,8 @@ const C = (r, g, b) => new THREE.Color(r, g, b); // linear working space
  * ahead of the boat and lays its glitter path on the water in front of you.
  */
 const KEYS = [
-  { name: 'dawn', el: 7, az: -34, zenith: C(0.16, 0.27, 0.52), horizon: C(1.0, 0.56, 0.36), sun: C(1.0, 0.55, 0.30), sunI: 2.3,
-    hemiSky: C(0.55, 0.60, 0.85), hemiGround: C(0.42, 0.30, 0.24), hemiI: 0.55, fog: C(0.80, 0.62, 0.56), fogD: 0.0037, exposure: 1.0, envI: 0.75 },
+  { name: 'dawn', el: 11, az: -20, zenith: C(0.16, 0.27, 0.52), horizon: C(1.0, 0.84, 0.63), sun: C(1.0, 0.73, 0.43), sunI: 3.5,
+    hemiSky: C(0.55, 0.60, 0.85), hemiGround: C(0.42, 0.30, 0.24), hemiI: 0.55, fog: C(0.63, 0.72, 0.78), fogD: 0.0061, exposure: 1.05, envI: 0.54 },
   { name: 'morning', el: 46, az: -58, zenith: C(0.075, 0.25, 0.68), horizon: C(0.50, 0.72, 0.92), sun: C(1.0, 0.95, 0.86), sunI: 3.3,
     hemiSky: C(0.55, 0.72, 1.0), hemiGround: C(0.30, 0.34, 0.20), hemiI: 0.75, fog: C(0.60, 0.76, 0.90), fogD: 0.0022, exposure: 0.92, envI: 0.85 },
   { name: 'golden', el: 13, az: 32, zenith: C(0.10, 0.21, 0.50), horizon: C(0.86, 0.50, 0.20), sun: C(1.0, 0.62, 0.28), sunI: 3.0,

@@ -74,6 +74,20 @@ void main(){
 #endif
   vec3 col = texture2D(tColor, uv).rgb;
 #ifdef HQ_POST
+  // Near-field contact occlusion. Opposed taps cancel the depth slope
+  // of a flat surface; distant depth jumps are not local occluders.
+  float center = linZ(texture2D(tDepth, uv).r);
+  if (center < 36.) {
+    float occlusion = 0.;
+    for (int i=0; i<5; i++) {
+      float a = float(i) * 2.4;
+      vec2 tap = vec2(cos(a), sin(a)) * (float(i)+1.) * .015 / max(center, 2.) / vec2(uAspect, 1.);
+      float p = center - linZ(texture2D(tDepth, uv+tap).r);
+      float q = center - linZ(texture2D(tDepth, uv-tap).r);
+      occlusion += smoothstep(.008,.09,p+q) * (1. - smoothstep(.18,.56,max(abs(p),abs(q))));
+    }
+    col *= 1. - occlusion * .095 * (1. - smoothstep(17.,36.,center));
+  }
   if (uDof > .001) {
     // Gentle gather blur: circle of confusion from depth around the focus distance.
     float z = linZ(texture2D(tDepth, uv).r);
@@ -127,7 +141,8 @@ void main(){
   col = mix(col, mix(vec3(l0), col, .55) * vec3(.94, 1.02, 1.1) + .015, uStillness);
   col = tonemap(col);
   float l = dot(col, vec3(.2126, .7152, .0722));
-  col = mix(vec3(l), col, uSaturation);
+  col = mix(vec3(l), col, uSaturation * .82);
+  col = pow(max(col, vec3(0.)), vec3(1.09));
   // Gentle split tone: warm highlights, cool shadows.
   col *= mix(vec3(.965, .99, 1.045), vec3(1.035, 1.0, .955), smoothstep(.05, .75, l));
   col *= uTint;
@@ -274,7 +289,7 @@ export function createPipeline({ renderer, scene, camera, quality, env }) {
 
       // 4. post
       if (bloom) {
-        bloom.strength = 0.34 + 0.3 * env.night + 0.1 * env.dusk;
+        bloom.strength = 0.13 + 0.38 * env.night + 0.06 * env.dusk;
         bloom.render(renderer, null, rtFinal, dt, false);
       }
       // light shafts only when the sun is in front of the camera and not smothered

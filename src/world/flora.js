@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { createAtlas } from './flora/atlas.js';
 import { createFloraMaterial } from './flora/material.js';
+import { createGrove } from './flora/grove.js';
 import { buildTree } from './flora/treeGen.js';
 import { SPECIES, buildBamboo, buildAzalea } from './flora/species.js';
 import * as plants from './flora/plants.js';
@@ -60,6 +61,11 @@ export async function create(ctx) {
     return e;
   }
   const treeE = []; // [variant] -> [lod0 entry, lod1 entry]
+  const [grove, low] = await Promise.all([createGrove(env, 'grove'), createGrove(env, 'understory')]);
+  const understory = [[0,1.25,2.6,.5],[1,.79,1.6,.5],[2,.94,1.32,.66],[3,8.5,8,.76]].map(([tile,h,w,anchor]) =>
+    addEntry('understory.' + tile, low.tree(tile,h,w,anchor,4), low, LAYERS.DEFAULT, tile !== 2, 120, 256, 72, w));
+  const crowns = [[3,10,9],[3,13,10],[0,6,7],[0,8,9],[1,8,7],[1,10,8],[2,11,6],[2,15,8],[2,19,8],[0,14,14],[0,11,13],[0,13,9]].map(([tile,h,w], id) =>
+    addEntry('grove.' + id, grove.tree(tile,h,w,tile === 1 ? .2 : .5), grove, LAYERS.DEFAULT, true, 1e9, 128, 576, w));
   const bakeList = [];
   TV.forEach(([sp, v], id) => {
     const t = sp === 'bamboo' ? buildBamboo(4242) : buildTree(SPECIES[sp][v], 1000 + id * 131 + v * 17);
@@ -222,6 +228,17 @@ export async function create(ctx) {
         for (let i = 0; i < L.length; i += 9) {
           const x = L[i], z = L[i + 2];
           if (!inView(x, z, e.r * L[i + 4], keep)) continue;
+          const variation = L[i + 3];
+          if (near < 90 && (key === 'iris' || key === 'reed' || key === 'shrub' || key === 'azalea' || key === 'tallgrass')) {
+            const bush = key === 'azalea' || key === 'shrub';
+            const patch = bush ? 0 : key === 'reed' || key === 'tallgrass' ? 2 : 1;
+            if (variation < (bush ? 5 : patch === 2 ? 1.45 : 3.9)) {
+              const scale = .87 + .32 * Math.sin(z * 7.5);
+              const k = patch === 0 ? .94 : .46 + .15 * Math.cos(x);
+              put(understory[patch], x, L[i + 1] - .04, z, variation, scale, scale * (.82 + .24 * Math.sin(x)), k, k, k);
+              if (key !== 'iris' || variation < 2.6) continue;
+            }
+          }
           let t = e;
           if (e.lod) { const dx = x - cx, dz = z - cz; if (dx * dx + dz * dz > SHRUB_LOD * SHRUB_LOD) t = e.lod; }
           put(t, x, L[i + 1], z, L[i + 3], L[i + 4], L[i + 5], L[i + 6], L[i + 7], L[i + 8]);
@@ -234,7 +251,15 @@ export async function create(ctx) {
         if (!inView(x, z, pair[0].r * t[i + 4] + 2, 22)) continue;
         const d = Math.hypot(x - cx, z - cz);
         const lod = zone === 0 ? (d < (id === BAMBOO_ID ? L0D * 0.85 : L0D) ? 0 : d < L1D ? 1 : 2) : (d < HILL_L1 ? 1 : 2);
-        if (lod < 2) {
+        if (crowns[id] && d < 160) {
+          const k = 0.79 + 0.26 * Math.sin(t[i + 3] * 4);
+          const mixed = Math.sin(x + z);
+          let crown = crowns[id];
+          if (id === 6 && mixed > -.4) crown = crowns[9];
+          if (id === 7 && mixed > -.2) crown = crowns[0];
+          if ((id === 2 || id === 3 || id === 5 || id === 9 || id === 10) && mixed > .47) crown = understory[3];
+          put(crown, x, t[i + 1], z, t[i + 3], t[i + 4] * (.83 + .14 * Math.sin(z)), t[i + 5] * (1 + .13 * Math.sin(x)), k, k * 1.04, k * 1.12);
+        } else if (lod < 2) {
           put(pair[lod], x, t[i + 1], z, t[i + 3], t[i + 4], t[i + 5], t[i + 6], t[i + 7], t[i + 8]);
         } else {
           const cell = bake.cells[id];
@@ -384,7 +409,7 @@ export async function create(ctx) {
     dispose() {
       for (const e of entries.values()) { scene.remove(e.mesh); e.mesh.dispose(); e.geo.dispose(); }
       for (const m of Object.values(M)) { m.mat.dispose(); m.depth.dispose(); }
-      impMat.dispose(); bake.dispose();
+      impMat.dispose(); bake.dispose(); grove.dispose(); low.dispose();
       atlas.dispose();
       debugGround?.dispose();
     },

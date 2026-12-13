@@ -43,7 +43,7 @@ export function createPost(ctx) {
       g.uSpeedBlur.value = Math.min(1, blur + pulse * 0.5);
 
       dof += ((cine ? 1 : 0) - dof) * (1 - Math.exp(-dt * 1.2));
-      g.uDof.value = dof < 0.01 ? 0 : dof;
+      g.uDof.value = Math.max(mode === 'chase' ? .24 : mode === 'bow' ? .3 : 0, dof);
       g.uDofFocus.value = Math.max(2, camera.position.distanceTo(boat.position));
     },
     reset() { wet = 0; bump = 0; pulse = 0; blur = 0; },
