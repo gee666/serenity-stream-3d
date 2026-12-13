@@ -10,6 +10,7 @@ import { riverCenter, terrainHeight } from './riverGeo.js';
 import { damp, saturate, vnoise } from './noise.js';
 
 export const CAMERA_MODES = ['first', 'chase', 'cinematic', 'top', 'bow'];
+const MOBILE_MODES = ['chase', 'top', 'first', 'bow', 'cinematic'];
 const FOV = { first: 72, chase: 49, cinematic: 42, top: 46, bow: 62 };
 
 export function createCameraRig({ camera, water, mobile = false, onChange }) {
@@ -23,7 +24,7 @@ export function createCameraRig({ camera, water, mobile = false, onChange }) {
 
   const rig = {
     mode: 'chase',
-    modes: CAMERA_MODES,
+    modes: mobile ? MOBILE_MODES : CAMERA_MODES,
     /** Unit view direction on the XZ plane (for culling / streaming decisions). */
     viewDir: new THREE.Vector3(0, 0, -1),
     /** Multiplier on look sensitivity (settings). */
@@ -31,14 +32,14 @@ export function createCameraRig({ camera, water, mobile = false, onChange }) {
     /** When false the first-person view does not ease back to the bow. */
     autoCenter: true,
     setMode(name, instant = false) {
-      if (!CAMERA_MODES.includes(name) || name === rig.mode) return;
+      if (!rig.modes.includes(name) || name === rig.mode) return;
       fromPos.copy(camera.position); fromQuat.copy(camera.quaternion); fromFov = camera.fov;
       blend = instant ? 1 : 0;
       rig.mode = name;
       look.yaw = look.pitch = 0;
       onChange?.(name);
     },
-    next() { rig.setMode(CAMERA_MODES[(CAMERA_MODES.indexOf(rig.mode) + 1) % CAMERA_MODES.length]); },
+    next() { rig.setMode(rig.modes[(rig.modes.indexOf(rig.mode) + 1) % rig.modes.length]); },
     /** Free look. dx, dy in CSS pixels of pointer travel (positive dx looks right, positive dy looks down). */
     look(dx, dy) {
       const k = 0.0032 * rig.sensitivity;

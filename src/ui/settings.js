@@ -15,7 +15,7 @@ export const DEFAULTS = Object.freeze({
   autoCenter: true, // first-person view eases back to the bow
   language: 'en', // 'en' | 'ru' | 'bg' | 'es'
   showHud: true,
-  hints: true, // control help on first run
+  mobileStartingView: 'chase',
   reduceMotion: false, // no camera shake / fov kick
   haptics: true,
 });
@@ -28,6 +28,16 @@ try {
 } catch { /* first run or storage blocked */ }
 
 export const settings = {
+  startingView(mobile) {
+    if (mobile) return data.mobileStartingView;
+    try { return localStorage.getItem('ss3d.camera') ?? 'chase'; } catch { return 'chase'; }
+  },
+  setStartingView(mobile, mode) {
+    if (mobile) this.set('mobileStartingView', mode);
+    else {
+      try { localStorage.setItem('ss3d.camera', mode); } catch { /* session only */ }
+    }
+  },
   get(key) { return data[key]; },
   all() { return { ...data }; },
   set(key, value) {

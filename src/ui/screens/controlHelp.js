@@ -1,6 +1,7 @@
 // Control help for keyboard and mouse, touch and gamepad (control_help.dart, extended for the web).
 import { h } from './dom.js';
 import { t } from '../i18n/index.js';
+import { icons } from '../hud/icons.js';
 
 // [key copy, action copy]. Action strings with two leading spaces are the original's keys.
 const SETS = {
@@ -20,6 +21,8 @@ const SETS = {
     ['tap', '  swing the butterfly net'],
     ['double-tap', '  enter Stillness when the lotus is full'],
     ['two fingers', 'look around'],
+    [{ html: icons.camera }, 'change view'],
+    [{ html: icons.pause }, 'pause'],
   ],
   gamepad: [
     ['left stick', '  guide the boat'],
@@ -37,10 +40,9 @@ const MODE_LABELS = { keyboard: 'keyboard & mouse', touch: 'touch', gamepad: 'ga
 
 const tr = (s) => t(s).replace(/^\s+/, '');
 
-/** Rows of key/action pairs. `compact` drops the long explanation. */
-export function helpRows(mode, limit = 99) {
-  return h('dl.ss-help-rows', null, SETS[mode].slice(0, limit).map(([k, a]) => [
-    h('dt', { text: k.split('  ·  ').map((s) => t(s)).join('  ·  ') }),
+function helpRows(mode) {
+  return h('dl.ss-help-rows', null, SETS[mode].map(([k, a]) => [
+    h('dt', typeof k === 'string' ? { text: k.split('  ·  ').map((s) => t(s)).join('  ·  ') } : k),
     h('dd', { text: tr(a) }),
   ]));
 }

@@ -19,7 +19,6 @@
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .ss-panel { background: rgba(10, 18, 26, .9) !important; }
   .ss-sheet { background: rgba(8, 14, 22, .95) !important; }
-  .ss-guide { background: rgba(10, 18, 26, .86) !important; }
 }
 
 /* ------------------------------------------------------------------ */
@@ -398,10 +397,3 @@
 .st-grid { display: flex; flex-wrap: wrap; justify-content: center; }
 .st-card { flex: 1 1 8.2rem; max-width: 10.5rem; min-width: min(8rem, calc(50% - .4rem)); }
 .ss-sheet-sub:empty { display: none; }
-@media (max-width: 560px) {
-  .ss-guide .ss-help-rows { grid-template-columns: auto 1fr; gap: .25rem .8rem; }
-  .ss-guide .ss-help-rows dt { text-align: right; margin-top: 0; font-size: .8rem; }
-  .ss-guide .ss-help-rows dd { font-size: .84rem; }
-  .ss-guide { padding: .8rem 1rem .9rem; }
-  .guide-step { font-size: 1rem; margin-bottom: .6rem; }
-}

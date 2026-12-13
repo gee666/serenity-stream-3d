@@ -14,7 +14,6 @@
 //             butterflies, golden, lotuses, stillness, dragonflies, playSec,
 //             wisps, chains, nearMisses, multi, koi, bells, rapids, intentions },  // lifetime, all modes
 //   bests: { wisps, chains, nearMisses, multi, koi, bells, rapids, intentions, maxCombo },  // most in one run
-//   seen: { gifts }                         // how many runs showed the river's gifts card
 // }
 const KEY = 'ss3d.progress.v1';
 const MAX_RUNS = 60;
@@ -35,7 +34,6 @@ const fresh = () => ({
     ...zeros(EXTRA_KEYS),
   },
   bests: zeros([...EXTRA_KEYS, 'maxCombo']),
-  seen: { gifts: 0 },
 });
 
 let data = load();
@@ -50,7 +48,6 @@ function load() {
       endless: { ...base.endless, ...raw.endless },
       totals: { ...base.totals, ...raw.totals },
       bests: { ...base.bests, ...raw.bests },
-      seen: { ...base.seen, ...raw.seen },
       journeys: raw.journeys ?? {},
       whispers: raw.whispers ?? {},
       runs: Array.isArray(raw.runs) ? raw.runs : [],
@@ -154,9 +151,6 @@ export const storage = {
     save();
     return before;
   },
-
-  get giftsSeen() { return data.seen.gifts | 0; },
-  markGiftsSeen() { data.seen.gifts = (data.seen.gifts | 0) + 1; save(); },
 
   reset() { const name = data.name; data = fresh(); data.name = name; save(); },
 };

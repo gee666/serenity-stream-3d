@@ -12,6 +12,7 @@ import { createPipeline } from './pipeline.js';
 import { createWater } from './water.js';
 import { createBoatDynamics, HULL } from './boatDynamics.js';
 import { createCameraRig } from './cameraRig.js';
+import { settings } from '../ui/settings.js';
 import { installFog } from './fog.js';
 
 const { S, wx, wz, LAYERS } = coords;
@@ -130,15 +131,17 @@ export async function createEngine({ canvas, uiRoot, params = {} }) {
       events.emit('reset', app.run, app.attract);
       setState(run ? 'playing' : 'title');
       if (!run) cameraRig.setMode('cinematic', true);
-      else if (cameraRig.mode === 'cinematic' && titleCamera) cameraRig.setMode(titleCamera, true);
+      else cameraRig.setMode(params.cam ?? settings.startingView(quality.mobile), true);
       events.emit('start', app.run, app.attract);
       pipeline.fadeTo(0, instant ? 0.01 : 1.1);
     } finally {
       app.busy = false;
     }
   }
-  let titleCamera = params.cam ?? localStorage.getItem('ss3d.camera') ?? 'chase';
-  events.on('camera', (mode) => { if (!app.attract) { titleCamera = mode; localStorage.setItem('ss3d.camera', mode); } });
+  // Phone camera taps are temporary; only Settings changes the next run.
+  events.on('camera', (mode) => {
+    if (!quality.mobile && !app.attract) settings.setStartingView(false, mode);
+  });
 
   /* ---------- sim events -> emitter ---------- */
   const E = sim.events;
@@ -343,7 +346,6 @@ export async function createEngine({ canvas, uiRoot, params = {} }) {
   if (auto) {
     const [mode, n] = String(auto).split(':');
     await begin(mode === 'journey' ? { mode: 'journey', journey: Number(n) || 1 } : { mode: 'endless', journey: null }, { instant: true });
-    if (params.cam) cameraRig.setMode(params.cam, true);
   } else {
     await begin(null, { instant: true });
   }

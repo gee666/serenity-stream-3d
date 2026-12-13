@@ -368,13 +368,7 @@
 .gi-swift { color: #bfe6ee; } .gi-pass { color: #d4ddd6; } .gi-intention { color: #f3dc9e; }
 .gift-title { font-size: .74rem; letter-spacing: .3em; text-transform: uppercase; color: var(--gold); }
 .gift-line { margin-top: .15rem; font-style: italic; font-size: .98rem; line-height: 1.5; color: var(--ink); }
-.ss-gifts .guide-title { display: flex; justify-content: center; gap: .9rem; }
-.gifts-count { letter-spacing: .12em; opacity: .75; }
-.gift-list.one { margin-top: .75rem; min-height: 4rem; }
-.gift-list.one .gift { animation: ss-dealin .6s var(--ease) both; }
-.gifts-dots { display: flex; justify-content: center; gap: .4rem; margin-top: .7rem; }
-.gifts-dots span { width: 5px; height: 5px; border-radius: 50%; background: rgba(207, 217, 210, .3); transition: background-color .4s; }
-.gifts-dots span.on { background: var(--gold); }
+
 .help-wrap .gift-list { max-width: 34rem; margin: 0 auto; }
 .help-wrap .ss-section:first-child { margin-top: 1.2rem; }
 
@@ -409,12 +403,6 @@
 }
 @media (max-height: 480px) and (orientation: landscape) {
   .hud-int { margin-top: .4rem; gap: .2rem; }
-  .ss-gifts { left: calc(var(--pad) + var(--sl)); bottom: calc(var(--sb) + .5rem); width: min(19rem, 40vw); padding: .55rem .9rem .6rem; transform: translateY(8px); }
-  .ss-gifts.on { transform: none; }
-  .ss-gifts .gift-list.one { margin-top: .35rem; min-height: 0; }
-  .ss-gifts .gift-line { font-size: .84rem; line-height: 1.4; }
-  .ss-gifts .gift-ico { width: 1.35rem; height: 1.35rem; }
-  .ss-gifts .gifts-dots { margin-top: .35rem; }
   .hud-ceremony { top: calc(var(--st) + 22vh); }
   .hud-reach { bottom: calc(var(--sb) + 4.2rem); }
 }

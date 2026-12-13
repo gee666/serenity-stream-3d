@@ -13,10 +13,10 @@ export function createHelp(ui) {
   function render() {
     help = controlHelp(ui.helpMode());
     s.body.replaceChildren(h('div.help-wrap', null,
-      h('h3.ss-section', { text: t("the river's gifts") }),
-      giftList(),
       h('h3.ss-section', { text: t('controls') }),
-      help.el));
+      help.el,
+      h('h3.ss-section', { text: t("the river's gifts") }),
+      giftList()));
   }
 
   return {

@@ -66,8 +66,8 @@ export function createSettings(ui) {
     ctx.app.setQuality(tier);
   }, 'changing quality reloads the river');
   const camera = segmented('starting view', ctx.cameraRig.modes.filter((m) => m !== 'cinematic').map((m) => [m, CAMERA_NAMES[m]]),
-    () => localStorage.getItem('ss3d.camera') ?? 'chase', (mode) => {
-      try { localStorage.setItem('ss3d.camera', mode); } catch { /* ignore */ }
+    () => settings.startingView(ctx.quality.mobile), (mode) => {
+      settings.setStartingView(ctx.quality.mobile, mode);
       if (!ctx.app.attract) ctx.cameraRig.setMode(mode);
       camera.sync();
     });
@@ -97,7 +97,6 @@ export function createSettings(ui) {
     section('controls'),
     slider('steerSensitivity', 'steering sensitivity', 0.4, 2),
     toggle('haptics', 'haptics', { hint: 'vibration on phones and gamepads' }),
-    toggle('hints', 'show guidance on next journey'),
     section('how to play'), helpHost,
     section('sound'),
     toggle('muted', 'sounds', { invert: true }),

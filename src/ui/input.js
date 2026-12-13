@@ -15,7 +15,7 @@ const GAME_KEYS = new Set(['KeyA', 'KeyD', 'KeyW', 'KeyS', 'ArrowLeft', 'ArrowRi
 export async function create(ctx) {
   const { sim, app, cameraRig: rig, events, canvas } = ctx;
   const listeners = new Set();
-  let device = matchMedia?.('(pointer: coarse)').matches ? 'touch' : 'keyboard';
+  let device = ctx.quality.mobile || matchMedia?.('(pointer: coarse)').matches ? 'touch' : 'keyboard';
 
   const keys = new Set();
   let keyU = 0, lastTap = -1e9, pollIndex = -1, wasDriving = false;

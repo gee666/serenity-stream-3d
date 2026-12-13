@@ -80,12 +80,15 @@ export function createIntentions(ui) {
   }
   function render() { for (let i = 0; i < 3; i++) renderRow(i); }
 
+  // On phones the HUD shows progress rings; Pause has the full goal list.
   function openRow(i, sec) {
+    if (ctx.quality.mobile) return;
     const r = rows[i];
     r.open = Math.max(r.open, sec);
     r.el.classList.add('open');
   }
   function openAll(sec, headText) {
+    if (ctx.quality.mobile) return;
     for (let i = 0; i < rows.length; i++) openRow(i, sec);
     headKey = headText;
     head.textContent = t(headText);
@@ -134,7 +137,7 @@ export function createIntentions(ui) {
       cerLine.textContent = t('the lotus is full');
       ceremony.classList.remove('on');
       void ceremony.offsetWidth;
-      ceremony.classList.add('on');
+      if (!ctx.quality.mobile) ceremony.classList.add('on');
       el.classList.add('complete');
       for (let i = 0; i < rows.length; i++) openRow(i, HOLD);
     }),

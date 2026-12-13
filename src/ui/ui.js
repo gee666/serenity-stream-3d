@@ -28,8 +28,9 @@ export async function create(ctx) {
   setLanguage(ctx.params.lang ?? settings.get('language'));
 
   const root = h('div.ss-root');
+  root.classList.toggle('mobile', ctx.quality.mobile);
   const prm = matchMedia('(prefers-reduced-motion: reduce)');
-  let lastPointer = isTouch() ? 'touch' : 'mouse';
+  let lastPointer = ctx.quality.mobile || isTouch() ? 'touch' : 'mouse';
   let padSeen = false;
   let keyboardNav = false;
 
@@ -41,7 +42,8 @@ export async function create(ctx) {
     reduceMotion: () => settings.get('reduceMotion') || prm.matches,
     weatherName,
     toastText(english) {
-      if (english === 'the lotus is full — double-tap the water' && !ui.touch) {
+      if (english === 'the lotus is full — double-tap the water' && ui.touch) return t('the lotus is full');
+      if (english === 'the lotus is full — double-tap the water') {
         return t(padSeen ? 'the lotus is full — press X' : 'the lotus is full — press F');
       }
       for (const [re, key] of NUMBER_TOASTS) {
@@ -161,14 +163,7 @@ export async function create(ctx) {
     hud.reset();
     if (!attract) {
       weatherToasts.resetRun();
-      if (run.mode === 'journey' && sim.level) banners.startIntro(sim.level);
-      const guide = settings.get('hints') && !app.autopilot;
-      if (guide) banners.startGuide();
-      if ((storage.giftsSeen < 3 && !app.autopilot) || ctx.params.gifts) {
-        banners.startGifts(guide ? 1.5 : 4, run.mode === 'journey');
-      }
-      const mode = localStorage.getItem('ss3d.camera');
-      if (mode && ctx.cameraRig.mode !== mode && !ctx.params.cam) ctx.cameraRig.setMode(mode, true);
+      if (!ctx.quality.mobile && run.mode === 'journey' && sim.level) banners.startIntro(sim.level);
     }
     refresh();
   });
@@ -216,7 +211,8 @@ export async function create(ctx) {
   events.on('quote', (text, omen) => {
     if (!playingRun()) return;
     storage.recordWhisper(text, omen);
-    banners.showQuote(text, omen);
+    // Mobile players can read the saved whisper on the pause screen.
+    if (!ctx.quality.mobile) banners.showQuote(text, omen);
   });
   events.on('toast', (text) => { if (playingRun()) banners.showToast(text); });
   events.on('passBest', () => {
@@ -233,7 +229,6 @@ export async function create(ctx) {
   events.on('lotus', () => { if (playingRun()) storage.bump('lotuses'); });
   events.on('stillness', () => { if (playingRun()) storage.bump('stillness'); });
   events.on('shieldGain', () => { if (playingRun()) storage.bump('dragonflies'); });
-  events.on('swing', () => { if (playingRun()) banners.onSwing(); });
   events.on('camera', (mode) => { if (playingRun() && app.state === 'playing') hud.showCamera(mode); });
   events.on('resize', () => { screens.journeys.resize?.(); });
 

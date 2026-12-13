@@ -1,13 +1,9 @@
-// Zen quote banner, toasts, the journey intro card and the first-run control guide.
+// Zen quotes, short toasts and the desktop journey intro.
 // Lifetimes follow display_lifetime.dart: reading time only runs while the banner can be seen.
 import { h } from '../screens/dom.js';
 import { t } from '../i18n/index.js';
-import { omenIcons, icons } from './icons.js';
-import { helpRows } from '../screens/controlHelp.js';
+import { omenIcons } from './icons.js';
 import { journeyName, journeyConditions, journeyLine } from '../screens/dom.js';
-import { GIFTS, giftRow } from '../screens/gifts.js';
-
-const GIFT_SECONDS = 6.5;
 
 const OMEN_CAPTIONS = {
   pure: '',
@@ -57,24 +53,7 @@ export function createBanners(ui) {
   const intro = h('div.ss-intro', { 'aria-hidden': 'true' }, iName, h('div.ss-hair.short'), iCond, iLine);
   let introT = -1;
 
-  // first-run guide
-  const gTitle = h('div.guide-title', { i18n: 'how to play' });
-  const gRows = h('div.guide-rows');
-  const gStep = h('div.guide-step');
-  const gClose = h('button.guide-close', { type: 'button', i18nAria: 'close', html: icons.close, on: { click: () => endGuide(true) } });
-  const guide = h('div.ss-guide', { role: 'note' }, gClose, gTitle, gStep, gRows);
-  let guideOn = false, lastLane = 0, laneTravel = 0, swings = 0, guideMode = '';
-
-  // the river's gifts: one mechanic at a time, on the first runs
-  const giftTitle = h('span', { i18n: "the river's gifts" });
-  const giftCount = h('span.gifts-count');
-  const giftBody = h('ul.gift-list.one');
-  const giftDots = h('div.gifts-dots');
-  const giftClose = h('button.guide-close', { type: 'button', i18nAria: 'close', html: icons.close, on: { click: () => endGifts(true) } });
-  const gifts = h('div.ss-guide.ss-gifts', { role: 'note' }, giftClose, h('div.guide-title', null, giftTitle, giftCount), giftBody, giftDots);
-  let giftsOn = false, giftWait = -1, giftT = 0, giftIdx = 0, giftList = GIFTS;
-
-  const el = h('div.ss-banners', null, quote, intro, toast, guide, gifts);
+  const el = h('div.ss-banners', null, quote, intro, toast);
 
   const visible = () => ctx.app.state === 'playing' && !ctx.app.attract;
 
@@ -110,65 +89,9 @@ export function createBanners(ui) {
     intro.style.opacity = '0';
   }
 
-  function startGuide() {
-    guideOn = true; laneTravel = 0; swings = 0; lastLane = ctx.sim.lane;
-    guideMode = '';
-    renderGuide();
-    guide.classList.add('on');
-  }
-  function renderGuide() {
-    const mode = ui.helpMode();
-    if (mode !== guideMode) { guideMode = mode; gRows.replaceChildren(helpRows(mode, 4)); }
-    const steered = laneTravel >= 60;
-    const step = !steered
-      ? (mode === 'touch' ? 'slide to guide the boat' : mode === 'gamepad' ? 'tilt the left stick to guide the boat' : 'press A and D to guide the boat')
-      : (mode === 'touch' ? 'tap to swing the net' : mode === 'gamepad' ? 'press A to swing the net' : 'press Space to swing the net');
-    gStep.dataset.key = step;
-    gStep.textContent = t(step);
-  }
-  function endGuide(dismissed) {
-    if (!guideOn) return;
-    guideOn = false;
-    guide.classList.remove('on');
-    ui.settings.set('hints', false);
-    if (dismissed) ui.focusCanvas();
-  }
-  function onSwing() {
-    if (!guideOn || laneTravel < 60) return;
-    swings++;
-    if (swings >= 2) endGuide(false);
-  }
-
-  /** Queue the gifts card `delay` s after the control guide (if any) is done. */
-  function startGifts(delay, journey) {
-    giftList = journey ? GIFTS.filter((g) => g[0] !== 'intention') : GIFTS;
-    giftWait = delay;
-  }
-  function showGifts() {
-    giftsOn = true; giftIdx = 0; giftT = GIFT_SECONDS;
-    giftDots.replaceChildren(...giftList.map(() => h('span')));
-    renderGift();
-    gifts.classList.add('on');
-    ui.storage.markGiftsSeen();
-  }
-  function renderGift() {
-    giftBody.replaceChildren(giftRow(giftList[giftIdx]));
-    giftCount.textContent = `${giftIdx + 1} / ${giftList.length}`;
-    [...giftDots.children].forEach((d, i) => d.classList.toggle('on', i === giftIdx));
-  }
-  function endGifts(dismissed) {
-    giftWait = -1;
-    if (!giftsOn) return;
-    giftsOn = false;
-    gifts.classList.remove('on');
-    if (dismissed) ui.focusCanvas();
-  }
-
   function clear() {
     quoteLeft = 0; toastLeft = 0; introT = -1;
     quote.classList.remove('on'); toast.classList.remove('on'); intro.classList.remove('on');
-    guideOn = false; guide.classList.remove('on');
-    giftsOn = false; giftWait = -1; gifts.classList.remove('on');
   }
 
   function update(dtRaw) {
@@ -184,25 +107,12 @@ export function createBanners(ui) {
       if (introT >= 3) { introT = -1; intro.classList.remove('on'); }
     }
     quote.classList.toggle('held', introT >= 0);
-    if (guideOn) {
-      const lane = ctx.sim.lane;
-      const before = laneTravel;
-      laneTravel += Math.abs(lane - lastLane);
-      lastLane = lane;
-      if ((before < 60) !== (laneTravel < 60)) renderGuide();
-    }
-    if (giftWait >= 0 && !guideOn && (giftWait -= dt) < 0) showGifts();
-    if (giftsOn && (giftT -= dt) <= 0) {
-      if (++giftIdx >= giftList.length) endGifts(false);
-      else { giftT = GIFT_SECONDS; renderGift(); }
-    }
   }
 
   function relabel() {
     renderQuote();
     if (toastEnglish) toast.textContent = ui.toastText(toastEnglish);
-    if (guideOn) { guideMode = ''; renderGuide(); }
-    if (giftsOn) renderGift();
+
     const spec = ctx.sim.level;
     if (spec && introT >= 0) {
       iName.textContent = journeyName(spec.number);
@@ -211,6 +121,5 @@ export function createBanners(ui) {
     }
   }
 
-  return { el, showQuote, showToast, startIntro, startGuide, endGuide, startGifts, endGifts, onSwing, clear, update, relabel,
-    get guideOn() { return guideOn; } };
+  return { el, showQuote, showToast, startIntro, clear, update, relabel };
 }
