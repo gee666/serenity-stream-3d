@@ -168,7 +168,7 @@ export function createPipeline({ renderer, scene, camera, quality, env }) {
   const gradeUniforms = {
     tColor: { value: null }, tDepth: { value: null },
     uExposure: { value: 1 }, uFade: { value: 1 }, uFadeColor: { value: new THREE.Color(0x05080c) },
-    uTime: { value: 0 }, uStillness: env.uniforms.uStillness, uVignette: { value: 0.42 }, uGrain: { value: 0.018 },
+    uTime: { value: 0 }, uStillness: env.uniforms.uStillness, uVignette: { value: 0.42 }, uGrain: { value: quality.mobile ? 0 : 0.018 },
     uSaturation: { value: 1.08 }, uTint: { value: new THREE.Color(1, 1, 1) }, uTexel: { value: new THREE.Vector2() },
     uRays: { value: 0 }, uSunScreen: { value: new THREE.Vector3() }, uSunColor: { value: new THREE.Color() },
     uWetLens: { value: 0 }, uNight: env.uniforms.uNight,

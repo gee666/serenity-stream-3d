@@ -5,9 +5,12 @@ export const TAP_MAX_MS = 280; // ControlInput.kTapMaxMs
 export const DOUBLE_TAP_MS = 330; // kDoubleTapMs
 const SLOP = 10; // kSlop (touch)
 const MOUSE_SLOP = 6;
-const THROTTLE_DY = 26; // kThrottleDy
+const THROTTLE_DY = 36;
+const THROTTLE_RELEASE = 22;
 const AXIS_RATIO = 1.3; // kAxisRatio
-const DRAG_GAIN = 1.1; // dragGain
+const DRAG_GAIN = 0.76;
+const RESPONSE_SECONDS = 0.095;
+const MAX_LANE_RATE = 215;
 const LANE_SPAN = 540; // sim units across the original's view width
 const HOLD_MS = 150; // first finger counts as holding after this long
 const MIN_REF_WIDTH = 520; // px: below this the drag gain stops growing
@@ -21,6 +24,7 @@ export function createPointer({ canvas, ctl }) {
   const pointers = new Map(); // id -> {x, y, sx, sy, t, type, button, consumed}
   let primary = null; // touch primary id
   let dragging = false, vertical = false;
+  let pending = 0; // unapplied lane displacement, in simulation units
   let two = null; // {cx, cy, dist} two-finger look/pinch
   let mouse = null; // active mouse press
 
@@ -77,6 +81,7 @@ export function createPointer({ canvas, ctl }) {
       return;
     }
     // two fingers together: look and pinch, the lane is let go
+    pending = 0;
     releasePrimary();
     const c = centroid();
     two = { cx: c.cx, cy: c.cy, dist: touchDist() };
@@ -98,9 +103,9 @@ export function createPointer({ canvas, ctl }) {
     if (two) {
       const c = centroid(), dist = touchDist();
       if (c) {
-        lookPx((c.cx - two.cx) * 1.2, (c.cy - two.cy) * 1.2);
+        lookPx((c.cx - two.cx) * .75, (c.cy - two.cy) * .75);
         const ratio = dist / two.dist;
-        if (Math.abs(Math.log(ratio)) > 0.002) ctl.rig.zoom(-Math.log(ratio) / 0.12);
+        if (Math.abs(Math.log(ratio)) > 0.002) ctl.rig.zoom(-Math.log(ratio) / 0.18);
         two.cx = c.cx; two.cy = c.cy; two.dist = dist;
       }
       return;
@@ -109,16 +114,28 @@ export function createPointer({ canvas, ctl }) {
     const tx = p.x - p.sx, ty = p.y - p.sy;
     // A narrow portrait phone would otherwise steer twice as fast per pixel as a laptop.
     const gain = LANE_SPAN * DRAG_GAIN * ctl.settings.get('steerSensitivity') / Math.max(MIN_REF_WIDTH, canvas.clientWidth);
-    if (!dragging && Math.hypot(tx, ty) > SLOP) {
+    if (!ctl.canDrive()) return;
+    if (!dragging) {
+      if (Math.hypot(tx, ty) <= SLOP) return;
       dragging = true;
       vertical = Math.abs(ty) > AXIS_RATIO * Math.abs(tx);
-      if (ctl.canDrive()) { ctl.sim.laneHeld = true; ctl.sim.moveLane(tx * gain); }
       ctl.touch.held = true;
-    } else if (dragging && ctl.canDrive()) {
-      ctl.sim.moveLane(dx * gain);
-      ctl.sim.laneHeld = true;
+      // Consume the tap dead zone instead of jumping by its full width.
+      pending = 0;
+      p.lastDrag = 0;
     }
-    if (vertical) ctl.touch.throttle = ty < -THROTTLE_DY ? 1 : (ty > THROTTLE_DY ? -1 : 0);
+    if (vertical) {
+      if (Math.abs(ty) >= THROTTLE_DY) ctl.touch.throttle = -Math.sign(ty);
+      else if (Math.abs(ty) <= THROTTLE_RELEASE || ty * ctl.touch.throttle > 0) ctl.touch.throttle = 0;
+    }
+    // Allow a deliberate turn while paddling, not incidental thumb drift.
+    const deadZone = vertical ? THROTTLE_DY : SLOP;
+    const drag = Math.sign(tx) * Math.max(0, Math.abs(tx) - deadZone);
+    const delta = (drag - p.lastDrag) * gain;
+    p.lastDrag = drag;
+    // Don't keep turning the old way after a deliberate reversal.
+    if (pending * delta < 0 && Math.abs(delta) > 2) pending = 0;
+    pending += delta;
   }
 
   function up(e, cancelled = false) {
@@ -142,6 +159,8 @@ export function createPointer({ canvas, ctl }) {
     if (p.consumed) return;
     if (e.pointerId !== primary) return;
     if (!cancelled && !dragging && quick && ctl.canDrive()) ctl.tap();
+    // Allow quick swipes between frames, but no long drift after lifting.
+    pending = cancelled ? 0 : Math.max(-16, Math.min(16, pending));
     releasePrimary();
   }
 
@@ -165,7 +184,18 @@ export function createPointer({ canvas, ctl }) {
   canvas.addEventListener('dblclick', onDbl);
 
   return {
+    advance(dt) {
+      if (!ctl.canDrive()) { pending = 0; return; }
+      if (!pending || dt <= 0) return;
+      const step = pending * (1 - Math.exp(-dt / RESPONSE_SECONDS));
+      const limit = MAX_LANE_RATE * dt;
+      const applied = Math.max(-limit, Math.min(limit, step));
+      ctl.sim.moveLane(applied);
+      pending -= applied;
+      if (Math.abs(pending) < .05) pending = 0;
+    },
     reset() {
+      pending = 0;
       pointers.clear();
       primary = null; dragging = vertical = false; two = null; mouse = null;
     },

@@ -247,6 +247,7 @@ export async function create(ctx) {
       const step = dt / STEER_FALL;
       keyU = Math.abs(keyU) <= step ? 0 : keyU - Math.sign(keyU) * step;
     }
+    pointer.advance(dt);
     const drive = ctl.canDrive();
     if (!drive) { wasDriving = false; return; }
     if (!wasDriving) { wasDriving = true; sim.throttle = 0; sim.laneHeld = false; }

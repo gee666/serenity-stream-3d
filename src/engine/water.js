@@ -373,7 +373,7 @@ void main(){
   // Contact zones (rocks, banks, hull) have steep sim ripples: keep their glints sane.
   spec *= mix(.25, 1., smoothstep(.0, .35, thick0 * dist / zs));
   vec3 specCol = uLightColor * spec * (.055 + .29 * fres) * lightUp;
-  specCol *= .09 + .91 * smoothstep(.12, .32, micro + dgrad.x * .28);
+  specCol *= mix(.09 + .91 * smoothstep(.12, .32, micro + dgrad.x * .28), .17, min(uReflBlur, 1.));
   // Soft ceiling: a sun path that glitters without one pixel feeding the whole bloom.
   float smax = max(max(specCol.r, specCol.g), specCol.b);
   specCol *= ${SPEC_MAX.toFixed(1)} / (${SPEC_MAX.toFixed(1)} + smax);
@@ -500,7 +500,7 @@ export function createWater({ renderer, scene, camera, quality, env, pipeline })
     uFoamColor: { value: new THREE.Color(0.92, 0.95, 0.96) },
     uHullSpeed: { value: 0 }, uHull: { value: new THREE.Vector4() }, uFlowSpeed: { value: 2.4 }, uChop: { value: 0.08 }, uRain: env.uniforms.uRain,
     uHasReflection: { value: quality.reflection ? 1 : 0 }, uCaustics: { value: quality.caustics ? 1 : 0 },
-    uCrestFoam: { value: 0 }, uReflBlur: { value: 0 }, uAmpTotal: { value: 0.05 }, uGlitter: { value: 1 },
+    uCrestFoam: { value: 0 }, uReflBlur: { value: quality.mobile || quality.level === 0 ? 1.2 : 0 }, uAmpTotal: { value: 0.05 }, uGlitter: { value: 1 },
     uDebug: { value: Number(new URLSearchParams(location.search).get('wdebug')) || 0 },
   };
   const material = new THREE.ShaderMaterial({
@@ -698,7 +698,7 @@ export function createWater({ renderer, scene, camera, quality, env, pipeline })
       uniforms.uHull.value.set(focus.x, focus.z, forward.x, forward.z);
       uniforms.uChop.value = (0.082 + 0.2 * w.wind + 0.13 * w.rain + 0.17 * w.waves + 0.08 * Math.abs(w.windX) - 0.015 * w.fog) * calm;
       uniforms.uCrestFoam.value = saturate(w.waves * 1.3 + w.wind * 0.4);
-      uniforms.uGlitter.value = 1 - 0.6 * env.overcast;
+      uniforms.uGlitter.value = (quality.mobile ? .12 : 1) * (1 - 0.6 * env.overcast);
       const ws = 0.5 + 3.2 * env.wind.strength;
       uniforms.uWindOffset.value.x += env.wind.x * ws * wdt;
       uniforms.uWindOffset.value.y += env.wind.z * ws * wdt;

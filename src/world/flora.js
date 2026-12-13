@@ -64,8 +64,9 @@ export async function create(ctx) {
   const [grove, low] = await Promise.all([createGrove(env, 'grove'), createGrove(env, 'understory')]);
   const understory = [[0,1.25,2.6,.5],[1,.79,1.6,.5],[2,.94,1.32,.66],[3,8.5,8,.76]].map(([tile,h,w,anchor]) =>
     addEntry('understory.' + tile, low.tree(tile,h,w,anchor,4), low, LAYERS.DEFAULT, tile !== 2, 120, 256, 72, w));
+  const crownSegments = quality.level === 0 ? 6 : 12;
   const crowns = [[3,10,9],[3,13,10],[0,6,7],[0,8,9],[1,8,7],[1,10,8],[2,11,6],[2,15,8],[2,19,8],[0,14,14],[0,11,13],[0,13,9]].map(([tile,h,w], id) =>
-    addEntry('grove.' + id, grove.tree(tile,h,w,tile === 1 ? .2 : .5), grove, LAYERS.DEFAULT, true, 1e9, 128, 576, w));
+    addEntry('grove.' + id, grove.tree(tile,h,w,tile === 1 ? .2 : .5,crownSegments), grove, LAYERS.DEFAULT, true, 1e9, 128, 4 * crownSegments ** 2, w));
   const bakeList = [];
   TV.forEach(([sp, v], id) => {
     const t = sp === 'bamboo' ? buildBamboo(4242) : buildTree(SPECIES[sp][v], 1000 + id * 131 + v * 17);

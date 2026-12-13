@@ -294,7 +294,7 @@ export function createEmitters(fx) {
       windFx(dt);
       stillnessMotes(dt);
       pollen(dt);
-      glints(frame.dt);
+      if (!quality.mobile) glints(frame.dt);
     },
     reset() { for (const k in acc) acc[k] = 0; lastPitch = boat.pitch; pitchRate = 0; },
   };

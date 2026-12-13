@@ -64,7 +64,7 @@ export async function createEngine({ canvas, uiRoot, params = {} }) {
   const water = createWater({ renderer, scene, camera, quality, env, pipeline });
   water.bindSim?.(sim); // swift water: standing waves in heightAt
   const boat = createBoatDynamics({ scene, water });
-  const cameraRig = createCameraRig({ camera, water, onChange: (mode) => events.emit('camera', mode) });
+  const cameraRig = createCameraRig({ camera, water, mobile: quality.mobile, onChange: (mode) => events.emit('camera', mode) });
 
   const frame = {
     /** Seconds, capped at 0.05. Zero while paused. */ dt: 0,
@@ -322,7 +322,8 @@ export async function createEngine({ canvas, uiRoot, params = {} }) {
     for (const m of modules) m.api.resize?.(w, h);
     events.emit('resize', w, h);
   }
-  window.addEventListener('resize', resize);
+  // Resize only at the start of tick: changing canvas size between frames
+  // clears its contents while mobile browser chrome slides in and out.
   document.addEventListener('visibilitychange', () => { if (document.hidden && !app.attract && !params.nopause) app.pause(); last = performance.now(); });
 
   function showErrors(list) {

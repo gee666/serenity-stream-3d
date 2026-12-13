@@ -25,7 +25,7 @@ export async function createGrove(env, name) {
   };
   function tree(tile, height, width, anchor = .5, divisions = 12) {
     const sections = [0, 1, 2].map(i => {
-      const geo = new THREE.PlaneGeometry(width, height, divisions, divisions === 12 ? 8 : 3);
+      const geo = new THREE.PlaneGeometry(width, height, divisions, Math.round(divisions * 2 / 3));
       const { position, uv, normal } = geo.attributes;
       for (let j = 0; j < uv.count; j++) {
         const u = uv.getX(j), v = uv.getY(j);

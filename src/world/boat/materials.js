@@ -187,9 +187,10 @@ export function createMaterials(ctx, BU, tex) {
   }), BU, 'generic');
 
   const netMat = patch(new THREE.MeshStandardMaterial({
-    name: 'boatNet', map: tex.net, alphaHash: true, side: THREE.DoubleSide, roughness: 0.9,
+    name: 'boatNet', map: tex.net, alphaHash: !ctx.quality.mobile,
+    transparent: ctx.quality.mobile, depthWrite: !ctx.quality.mobile, side: THREE.DoubleSide, roughness: 0.9,
     emissive: new THREE.Color(1.0, 0.85, 0.5), emissiveIntensity: 0,
-    alphaToCoverage: ctx.quality.level >= 2,
+    alphaToCoverage: !ctx.quality.mobile && ctx.quality.level >= 2,
   }), BU, 'generic');
 
   return { wood, copper, rope, fabric, paper, net: netMat };

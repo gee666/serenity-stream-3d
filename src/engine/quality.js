@@ -4,7 +4,7 @@
 const TIERS = {
   low: {
     tier: 'low', level: 0, pixelRatio: 1, renderScale: 0.8, shadowSize: 1024, shadowRange: 38,
-    reflectionScale: 0.33, reflection: true, waterSegments: 96, rippleSize: 256, bloom: false, msaa: 0, smaa: false,
+    reflectionScale: 0.33, reflection: true, waterSegments: 96, rippleSize: 256, bloom: false, msaa: 0, smaa: true,
     envRefresh: 3, density: 0.45, drawDistance: 260, caustics: false, waterShadows: false,
   },
   medium: {

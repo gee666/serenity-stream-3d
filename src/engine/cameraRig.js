@@ -12,7 +12,7 @@ import { damp, saturate, vnoise } from './noise.js';
 export const CAMERA_MODES = ['first', 'chase', 'cinematic', 'top', 'bow'];
 const FOV = { first: 72, chase: 49, cinematic: 42, top: 46, bow: 62 };
 
-export function createCameraRig({ camera, water, onChange }) {
+export function createCameraRig({ camera, water, mobile = false, onChange }) {
   const pos = new THREE.Vector3(), quat = new THREE.Quaternion();
   const fromPos = new THREE.Vector3(), fromQuat = new THREE.Quaternion();
   const tgt = new THREE.Vector3(), tmp = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
@@ -92,7 +92,7 @@ export function createCameraRig({ camera, water, onChange }) {
       }
       targetFov += 7 * sp01 * sp01 + 4 * Math.max(0, boat.throttle) + 7 * rapid;
     } else if (rig.mode === 'chase') {
-      const want = yaw * 0.55 + bend * 0.6;
+      const want = yaw * (mobile ? 0.28 : 0.55) + bend * 0.6;
       if (!chase.init) { chase.yaw = want; }
       chase.yaw += (want - chase.yaw) * damp(2.2, dt);
       const a = chase.yaw + look.yaw;
@@ -104,7 +104,7 @@ export function createCameraRig({ camera, water, onChange }) {
       pos.copy(chase.p);
       tgt.set(B.x + Math.sin(a) * 5.5, 0.75, B.z - Math.cos(a) * 5.5);
       lookAtFrom(pos, tgt);
-      targetFov += 6 * sp01 * sp01 + 8 * rapid;
+      targetFov += (6 * sp01 * sp01 + 8 * rapid) * (mobile ? .35 : 1);
     } else if (rig.mode === 'cinematic') {
       orbitA += dt * 0.085;
       const a = orbitA + look.yaw;
@@ -139,7 +139,7 @@ export function createCameraRig({ camera, water, onChange }) {
     }
 
     // Impacts and bank scraping shake the frame.
-    const shake = (sim.shake ?? 0) * 0.0045 + (boat.scraping ? 0.004 : 0);
+    const shake = ((sim.shake ?? 0) * 0.0045 + (boat.scraping ? 0.004 : 0)) * (mobile ? .2 : 1);
     if (shake > 1e-4) {
       shakeT += dt * 38;
       e.set((vnoise(shakeT, 1.3) - 0.5) * shake * 2, (vnoise(shakeT, 7.7) - 0.5) * shake * 2, (vnoise(shakeT, 13.1) - 0.5) * shake);
